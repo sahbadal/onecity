@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using OneCity.Core;
 using OneCity.Core.Editor;
 using UnityEditor;
@@ -33,15 +32,41 @@ namespace OneCity.Npc.Editor
                 return "The Path Network has no footpaths yet. Generate them first.";
 
             if (settings.PlaceTypes.Count == 0)
-            {
-                string path = AssetDatabase.GetAssetPath(settings);
-                string folder = string.IsNullOrEmpty(path) ? SettingsAssets.DefaultFolder : path.Substring(0, path.LastIndexOf('/'));
-                List<PlaceType> types = DefaultPlaceTypes.LoadOrCreate(folder);
-                settings.PlaceTypes.AddRange(types);
-                EditorUtility.SetDirty(settings);
-                AssetDatabase.SaveAssets();
-            }
+                AddPlaceTypes(settings);
             return PlaceFinder.Find(network, settings.PlaceTypes);
+        }
+
+        /// <summary>Adds the ready-made mind, with its actions and place types, to the settings.</summary>
+        public static string AddStarterMind(PedestrianSystem system)
+        {
+            var settings = new SerializedObject(system).FindProperty("_settings").objectReferenceValue as PedestrianSettings;
+            if (settings == null)
+                return "Assign Pedestrian Settings first.";
+
+            AddPlaceTypes(settings);
+            NpcMind mind = StarterMind.LoadOrCreate(GetFolder(settings));
+            if (!settings.Minds.Contains(mind))
+                settings.Minds.Add(mind);
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+            return $"People now use '{mind.name}'. Press 'Find places in the city' too, so that they have somewhere to go.";
+        }
+
+        private static void AddPlaceTypes(PedestrianSettings settings)
+        {
+            foreach (PlaceType type in DefaultPlaceTypes.LoadOrCreate(GetFolder(settings)))
+            {
+                if (!settings.PlaceTypes.Contains(type))
+                    settings.PlaceTypes.Add(type);
+            }
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static string GetFolder(Object asset)
+        {
+            string path = AssetDatabase.GetAssetPath(asset);
+            return string.IsNullOrEmpty(path) ? SettingsAssets.DefaultFolder : path.Substring(0, path.LastIndexOf('/'));
         }
 
         public override void OnInspectorGUI()
@@ -53,6 +78,8 @@ namespace OneCity.Npc.Editor
             {
                 if (GUILayout.Button("Find places in the city", GUILayout.Height(28f)))
                     _message = FindPlaces((PedestrianSystem)target);
+                if (GUILayout.Button("Give people goals", GUILayout.Height(28f)))
+                    _message = AddStarterMind((PedestrianSystem)target);
             }
 
             EditorGUILayout.HelpBox(_message ?? "Finds benches, stalls, shops and bus stops by object name. For anything else, add a Place component by hand.", MessageType.Info);

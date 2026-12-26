@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 204fcca4d2d9f134e86f50cedc6f6efc, type: 3}
+  m_Name: Eat Standing
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.NpcAction
+  _requires:
+  - HasFood
+  _gives:
+  - Fed
+  _usesUp:
+  - HasFood
+  _place: {fileID: 0}
+  _minSeconds: 8
+  _maxSeconds: 12
+  _animation: 
+  _effort: 50
+  _needChanges:
+  - Need: Hunger
+    Change: -0.8

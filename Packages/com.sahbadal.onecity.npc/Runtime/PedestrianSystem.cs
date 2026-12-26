@@ -50,6 +50,8 @@ namespace OneCity.Npc
             _simulation.SetFixedObstacles(_network);
             _simulation.SetPlaces(_places, _placeNodes);
             _simulation.VisitChance = _settings.VisitChance;
+            _simulation.CityHours = GetCityHours();
+            _simulation.SetMinds(BuildMinds());
             RefreshZones();
             _pool = new PedestrianBodyPool(_settings.Characters, transform);
             _world.Clock.TimeJumped += OnTimeJumped;
@@ -76,13 +78,13 @@ namespace OneCity.Npc
                 _simulation.AddObstacle(obstacles[i].transform.position, obstacles[i].Radius);
 
             _simulation.Hour = _world.Clock.Hour;
+            _simulation.CityHours = GetCityHours();
             _simulation.Step(Time.deltaTime);
 
             for (int i = 0; i < _bodies.Count; i++)
             {
-                ref readonly Pedestrian person = ref _simulation[i];
-                bool isUsing = person.Activity == PedestrianActivity.UsingPlace;
-                _bodies[i].Show(person, isUsing ? _simulation.GetPlaceType(person.Place) : null);
+                string animation = _simulation.GetAnimation(i, out bool isSitting);
+                _bodies[i].Show(_simulation[i], animation, isSitting);
             }
         }
 
@@ -107,6 +109,38 @@ namespace OneCity.Npc
         {
             _zones = FindObjectsByType<CrowdZone>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             ApplyZones();
+        }
+
+        /// <summary>The person shown by this body. Returns false if it is not in use.</summary>
+        public bool TryGetPerson(PedestrianBody body, out Pedestrian person)
+        {
+            int index = _bodies.IndexOf(body);
+            person = index >= 0 ? _simulation[index] : default;
+            return index >= 0;
+        }
+
+        public PedestrianBody GetRandomBody() => _bodies.Count > 0 ? _bodies[Random.Range(0, _bodies.Count)] : null;
+
+        private double GetCityHours() => _world.Clock.Day * 24d + _world.Clock.Hour;
+
+        private List<MindModel> BuildMinds()
+        {
+            var models = new Dictionary<NpcMind, MindModel>();
+            var result = new List<MindModel>();
+            foreach (NpcMind mind in _settings.Minds)
+            {
+                if (mind == null)
+                    continue;
+                if (!models.TryGetValue(mind, out MindModel model))
+                {
+                    model = new MindModel(mind);
+                    models.Add(mind, model);
+                    foreach (string problem in model.Problems)
+                        Debug.LogWarning($"[OneCity] Mind '{mind.name}': {problem}", mind);
+                }
+                result.Add(model);
+            }
+            return result;
         }
 
         private PathGraph BuildGraphWithPlaces()
@@ -159,6 +193,7 @@ namespace OneCity.Npc
         private void OnTimeJumped()
         {
             _fillNow = true;
+            _simulation.SkipTime(GetCityHours());
             ApplyZones();
         }
 

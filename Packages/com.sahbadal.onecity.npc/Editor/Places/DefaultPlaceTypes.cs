@@ -14,7 +14,8 @@ namespace OneCity.Npc.Editor
                 Get(folder, "Bench", "bench, seat", 20f, 60f, true, "Sit", 3, -0.15f, 0, 0f, 0f, 1f),
                 Get(folder, "Stall", "stall, kiosk, vendor", 5f, 12f, false, "Buy", 1, 0.6f, 5, 8f, 22f, 2f),
                 Get(folder, "Shop", "shop, store, cafe, restaurant", 8f, 20f, false, "Look", 2, 0.6f, 3, 9f, 21f, 1.5f),
-                Get(folder, "BusStop", "busstop, bus stop, bus_stop, bus shelter", 15f, 50f, false, "Wait", 4, 0.6f, 0, 6f, 23f, 1f)
+                Get(folder, "BusStop", "busstop, bus stop, bus_stop, bus shelter", 15f, 50f, false, "Wait", 4, 0.6f, 0, 6f, 23f, 1f),
+                Get(folder, "ATM", "atm, cash machine, cashpoint", 6f, 12f, false, "Look", 1, 0.5f, 3, 0f, 0f, 1f)
             };
             AssetDatabase.SaveAssets();
             return types;

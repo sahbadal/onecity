@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c62d65b78cb71bb4cb3eec4493d78cee, type: 3}
+  m_Name: Place_ATM
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.PlaceType
+  _objectNames: atm, cash machine, cashpoint
+  _minSeconds: 6
+  _maxSeconds: 12
+  _isSeat: 0
+  _animation: Look
+  _maxSpots: 1
+  _spotSpacing: 0.65
+  _distance: 0.5
+  _queueLength: 3
+  _openHour: 0
+  _closeHour: 0
+  _popularity: 1

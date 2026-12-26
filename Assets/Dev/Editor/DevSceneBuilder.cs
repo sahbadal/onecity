@@ -106,11 +106,7 @@ namespace OneCity.Dev.Editor
             new GameObject("Hud").AddComponent<CityHud>();
             PedestrianSystemCreator.Create(network, SettingsFolder);
 
-            // The camera sees the whole demo city, so nobody may pop in or out at a distance.
-            var settings = new SerializedObject(SettingsAssets.LoadOrCreate<PedestrianSettings>(SettingsFolder));
-            settings.FindProperty("_hiddenDistance").floatValue = 200f;
-            settings.ApplyModifiedPropertiesWithoutUndo();
-            AssetDatabase.SaveAssets();
+            ShowNoArrivals(SettingsFolder);
 
             Selection.activeGameObject = CityWorldCreator.Create(SettingsFolder).gameObject;
             EditorSceneManager.SaveScene(scene, path);
@@ -136,9 +132,14 @@ namespace OneCity.Dev.Editor
         }
 
         [MenuItem("Tools/OneCity Dev/Build Scene 04 - Places")]
-        private static void BuildPlacesScene()
+        private static void BuildPlacesScene() => BuildLivingCity("04_Places", false);
+
+        [MenuItem("Tools/OneCity Dev/Build Scene 05 - Goals")]
+        private static void BuildGoalsScene() => BuildLivingCity("05_Goals", true);
+
+        private static void BuildLivingCity(string sceneName, bool hasGoals)
         {
-            if (!TryStartScene("04_Places", new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
+            if (!TryStartScene(sceneName, new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
                 return;
 
             var city = new WarpedCity();
@@ -146,8 +147,10 @@ namespace OneCity.Dev.Editor
             var propMaterials = new Dictionary<string, Material>
             {
                 ["Food Stall"] = GetMaterial("Stall", new Color(0.95f, 0.6f, 0.1f)),
+                ["Kiosk"] = GetMaterial("Stall", new Color(0.95f, 0.6f, 0.1f)),
                 ["Shop Window"] = GetMaterial("Shop", new Color(0.3f, 0.6f, 0.9f)),
                 ["Bus Stop"] = GetMaterial("BusStop", new Color(0.9f, 0.85f, 0.2f)),
+                ["ATM"] = GetMaterial("ATM", new Color(0.2f, 0.8f, 0.4f)),
                 ["Bench"] = GetMaterial("Bench", new Color(0.45f, 0.28f, 0.15f))
             };
             foreach (WarpedCity.Prop prop in city.Props)
@@ -159,7 +162,11 @@ namespace OneCity.Dev.Editor
             var network = new GameObject("Path Network").AddComponent<PathNetwork>();
             AutoFootpathEditor.Generate(network.gameObject.AddComponent<AutoFootpath>());
 
-            PedestrianSystem pedestrians = PedestrianSystemCreator.Create(network, SettingsFolder);
+            string settingsFolder = hasGoals ? $"{SettingsFolder}/Goals" : SettingsFolder;
+            PedestrianSystem pedestrians = PedestrianSystemCreator.Create(network, settingsFolder);
+            ShowNoArrivals(settingsFolder);
+            if (hasGoals)
+                PedestrianSystemEditor.AddStarterMind(pedestrians);
             Debug.Log($"[OneCity] {PedestrianSystemEditor.FindPlaces(pedestrians)}");
 
             var market = new GameObject("Crowd Zone - Evening market").AddComponent<CrowdZone>();
@@ -174,6 +181,15 @@ namespace OneCity.Dev.Editor
             new GameObject("Hud").AddComponent<CityHud>();
             Selection.activeGameObject = CityWorldCreator.Create(SettingsFolder).gameObject;
             EditorSceneManager.SaveScene(scene, path);
+        }
+
+        // The camera sees the whole demo city, so nobody may pop in or out at a distance.
+        private static void ShowNoArrivals(string folder)
+        {
+            var settings = new SerializedObject(SettingsAssets.LoadOrCreate<PedestrianSettings>(folder));
+            settings.FindProperty("_hiddenDistance").floatValue = 200f;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.SaveAssets();
         }
 
         private static Transform CreateWarpedCity(WarpedCity source)

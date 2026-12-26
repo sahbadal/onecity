@@ -82,6 +82,40 @@ namespace OneCity.Npc.Tests
         }
 
         [Test]
+        public void Movement_IsNeverJerky()
+        {
+            AddPeople(120);
+            var velocity = new Vector3[_simulation.Count];
+            for (int frame = 0; frame < 72 * 30; frame++)
+            {
+                _simulation.Step(FrameTime);
+                for (int i = 0; i < _simulation.Count; i++)
+                {
+                    float change = (_simulation[i].Velocity - velocity[i]).magnitude;
+                    velocity[i] = _simulation[i].Velocity;
+                    if (frame > 0)
+                        Assert.That(change, Is.LessThan(0.08f));
+                }
+            }
+        }
+
+        [Test]
+        public void NobodyStandsStillForLong()
+        {
+            AddPeople(120);
+            var still = new float[_simulation.Count];
+            for (int frame = 0; frame < 72 * 60; frame++)
+            {
+                _simulation.Step(FrameTime);
+                for (int i = 0; i < _simulation.Count; i++)
+                {
+                    still[i] = _simulation[i].Speed < 0.1f ? still[i] + FrameTime : 0f;
+                    Assert.That(still[i], Is.LessThan(8f));
+                }
+            }
+        }
+
+        [Test]
         public void Leave_EndsAtAnEntrance()
         {
             _simulation.TryAddAtNode(GridSize * GridSize - 1);
