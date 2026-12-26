@@ -43,6 +43,10 @@ namespace OneCity.Npc
         [Tooltip("Facts that some people already have when they appear.")]
         [SerializeField] private List<StartFact> _startFacts = new List<StartFact>();
 
+        [Tooltip("The need that a chat with others satisfies. May be empty.")]
+        [SerializeField] private string _talkSatisfies = "";
+
+        public string TalkSatisfies => _talkSatisfies;
         public IReadOnlyList<Need> Needs => _needs;
         public IReadOnlyList<Goal> Goals => _goals;
         public IReadOnlyList<NpcAction> Actions => _actions;

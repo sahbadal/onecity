@@ -12,6 +12,10 @@ namespace OneCity.Npc
 
         [SerializeField, Min(0.05f)] private float _radius = 0.35f;
 
+        [Tooltip("On for the player: people look at it and greet it.")]
+        [SerializeField] private bool _attractsAttention = true;
+
+        public bool AttractsAttention => _attractsAttention;
         public static IReadOnlyList<CrowdObstacle> Active => s_active;
 
         public float Radius

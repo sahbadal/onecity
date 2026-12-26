@@ -9,7 +9,9 @@ namespace OneCity.Npc
         Waiting,
         GoingToSpot,
         UsingPlace,
-        Working
+        Working,
+        Talking,
+        Watching
     }
 
     public struct Pedestrian
@@ -38,6 +40,16 @@ namespace OneCity.Npc
         /// <summary>In a building, so not visible and not in anyone's way.</summary>
         public bool IsInside { get; internal set; }
 
+        public bool IsFleeing { get; internal set; }
+
+        internal Conversation Talk;
+        internal double NextMeeting;
+        internal double TalkAgainAt;
+        internal double ReactAt;
+        internal double FleeUntil;
+        internal int LastDanger;
+        internal Vector3 DangerPosition;
+        internal float DangerRadius;
         internal Vector3 Target;
         internal Vector3 Facing;
         internal int Node;

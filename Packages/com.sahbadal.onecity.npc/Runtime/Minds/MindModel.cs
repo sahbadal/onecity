@@ -42,6 +42,10 @@ namespace OneCity.Npc
                     _problems.Add($"Goal '{Goals[i].Name}' uses the need '{Goals[i].Need}', which is not in the list of needs.");
             }
 
+            TalkNeed = string.IsNullOrWhiteSpace(mind.TalkSatisfies) ? -1 : FindNeed(mind.TalkSatisfies);
+            if (TalkNeed < 0 && !string.IsNullOrWhiteSpace(mind.TalkSatisfies))
+                _problems.Add($"'Talk Satisfies' names the need '{mind.TalkSatisfies}', which is not in the list of needs.");
+
             FindUnreachableGoals();
         }
 
@@ -53,6 +57,7 @@ namespace OneCity.Npc
         /// <summary>Mistakes in the setup, in plain words. Empty when all is well.</summary>
         public IReadOnlyList<string> Problems => _problems;
 
+        internal int TalkNeed { get; }
         internal int[] GoalNeeds { get; }
         internal ulong[] GoalFacts { get; }
         internal ulong[] StartFactBits { get; }

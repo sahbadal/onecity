@@ -14,3 +14,7 @@
 - Smoother walking: speed and facing always change gradually.
 - Residents: people have a name, a home, a day rhythm and possibly a job, and come back every day.
 - Places can have workers. They open when the first worker arrives and close when the last one leaves.
+- Conversations: people who meet may stop at the edge of the footpath and talk in small groups.
+- Crowd Alarm: people run away from danger or watch it from a distance, then carry on.
+- People look at the player and greet someone who comes close. `PlayerGreeted` lets a dialogue system take over.
+- Hurry makes everybody faster and less talkative, for example in the rain.

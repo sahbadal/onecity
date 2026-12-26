@@ -48,7 +48,6 @@ namespace OneCity.Dev.Editor
             Material footpath = GetMaterial("Footpath", new Color(0.62f, 0.62f, 0.6f));
             Material building = GetMaterial("Building", new Color(0.72f, 0.55f, 0.42f));
             Material crossing = GetMaterial("Crossing", new Color(0.9f, 0.9f, 0.9f));
-            Material player = GetMaterial("Player", new Color(0.9f, 0.2f, 0.2f));
 
             float spacing = BlockSize + RoadWidth;
             Transform city = new GameObject("City").transform;
@@ -96,12 +95,7 @@ namespace OneCity.Dev.Editor
                 }
             }
 
-            GameObject obstacle = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            obstacle.name = "Player (move me)";
-            obstacle.transform.position = new Vector3(4f, 1f, -corner);
-            obstacle.transform.localScale = new Vector3(0.7f, 1f, 0.7f);
-            obstacle.GetComponent<Renderer>().sharedMaterial = player;
-            obstacle.AddComponent<CrowdObstacle>();
+            CreatePlayer(new Vector3(4f, 1f, -corner));
 
             new GameObject("Hud").AddComponent<CityHud>();
             PedestrianSystemCreator.Create(network, SettingsFolder);
@@ -140,7 +134,10 @@ namespace OneCity.Dev.Editor
         [MenuItem("Tools/OneCity Dev/Build Scene 06 - Daily Life")]
         private static void BuildDailyLifeScene() => BuildLivingCity("06_DailyLife", $"{SettingsFolder}/DailyLife", true);
 
-        private static void BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals)
+        [MenuItem("Tools/OneCity Dev/Build Scene 07 - Reactions")]
+        private static void BuildReactionsScene() => BuildLivingCity("07_Reactions", $"{SettingsFolder}/Reactions", true, true);
+
+        private static void BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals, bool hasPlayer = false)
         {
             if (!TryStartScene(sceneName, new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
                 return;
@@ -181,9 +178,37 @@ namespace OneCity.Dev.Editor
             zone.FindProperty("_endHour").floatValue = 22f;
             zone.ApplyModifiedPropertiesWithoutUndo();
 
+            if (hasPlayer)
+                AddPlayerAndAlarm(city);
+
             new GameObject("Hud").AddComponent<CityHud>();
             Selection.activeGameObject = CityWorldCreator.Create(SettingsFolder).gameObject;
             EditorSceneManager.SaveScene(scene, path);
+        }
+
+        private static void AddPlayerAndAlarm(WarpedCity city)
+        {
+            WarpedCity.Prop stall = city.Props.Find(prop => prop.Name == "Food Stall");
+            // The back of the stall is against the wall, so the street is on its other side.
+            Vector3 street = stall.Position + stall.Rotation * new Vector3(0f, 0f, -1.8f);
+            CreatePlayer(new Vector3(street.x, street.y + 0.4f, street.z));
+
+            var alarm = new GameObject("Crowd Alarm (press Set off)").AddComponent<CrowdAlarm>();
+            alarm.transform.position = street + stall.Rotation * new Vector3(6f, 0f, -3f);
+
+            // Close enough to see faces turn.
+            Vector3 view = street + stall.Rotation * new Vector3(0f, 0f, -20f) + Vector3.up * 13f;
+            Camera.main.transform.SetPositionAndRotation(view, Quaternion.LookRotation(street - view));
+        }
+
+        private static void CreatePlayer(Vector3 position)
+        {
+            GameObject player = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            player.name = "Player (move me)";
+            player.transform.position = position;
+            player.transform.localScale = new Vector3(0.7f, 1f, 0.7f);
+            player.GetComponent<Renderer>().sharedMaterial = GetMaterial("Player", new Color(0.9f, 0.2f, 0.2f));
+            player.AddComponent<CrowdObstacle>();
         }
 
         // The camera sees the whole demo city, so nobody may pop in or out at a distance.

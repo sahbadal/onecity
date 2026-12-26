@@ -56,6 +56,7 @@ namespace OneCity.Npc.Editor
             fact.FindPropertyRelative("Fact").stringValue = "HasMoney";
             fact.FindPropertyRelative("Chance").floatValue = 0.6f;
 
+            data.FindProperty("_talkSatisfies").stringValue = "Boredom";
             data.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.CreateAsset(mind, path);
             AssetDatabase.SaveAssets();

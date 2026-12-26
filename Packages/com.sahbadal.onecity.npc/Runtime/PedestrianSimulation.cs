@@ -6,7 +6,7 @@ using UnityEngine;
 namespace OneCity.Npc
 {
     /// <summary>Moves pedestrians as plain data. It knows nothing about GameObjects, so people out of sight stay cheap.</summary>
-    public sealed class PedestrianSimulation : IPlaceFinder
+    public sealed partial class PedestrianSimulation : IPlaceFinder
     {
         private const float MaxStep = 0.05f;
         private const int MaxStepsPerFrame = 4;
@@ -131,8 +131,12 @@ namespace OneCity.Npc
         {
             ref readonly Pedestrian person = ref _people[index];
             isSitting = false;
-            if (person.Activity == PedestrianActivity.Working)
-                return "Work";
+            switch (person.Activity)
+            {
+                case PedestrianActivity.Working: return "Work";
+                case PedestrianActivity.Watching: return "Watch";
+                case PedestrianActivity.Talking: return person.Talk.Speaker == person.Id ? "Talk" : "Listen";
+            }
             if (person.Activity != PedestrianActivity.UsingPlace)
                 return "";
 
@@ -140,6 +144,39 @@ namespace OneCity.Npc
             isSitting = place != null && place.IsSeat;
             string animation = person.Brain != null && person.Brain.HasPlan ? person.Brain.CurrentAction.Source.Animation : "";
             return animation.Length > 0 || place == null ? animation : place.Animation;
+        }
+
+        /// <summary>What this person is looking at, if it is something special.</summary>
+        public bool TryGetLookTarget(int index, out Vector3 target)
+        {
+            ref readonly Pedestrian person = ref _people[index];
+            target = person.DangerPosition;
+            if (person.Activity == PedestrianActivity.Watching)
+                return true;
+            if (person.Talk == null)
+                return false;
+            return TryFindPosition(person, person.Talk.Speaker == person.Id ? person.Talk.Listener : person.Talk.Speaker, out target);
+        }
+
+        private bool TryFindPosition(in Pedestrian near, int id, out Vector3 position)
+        {
+            int cellX = _grid.ToCell(near.Position.x);
+            int cellZ = _grid.ToCell(near.Position.z);
+            for (int x = cellX - 1; x <= cellX + 1; x++)
+            {
+                for (int z = cellZ - 1; z <= cellZ + 1; z++)
+                {
+                    for (int other = _grid.First(x, z); other >= 0; other = _grid.Next(other))
+                    {
+                        if (other >= Count || _people[other].Id != id)
+                            continue;
+                        position = _people[other].Position;
+                        return true;
+                    }
+                }
+            }
+            position = default;
+            return false;
         }
 
         /// <summary>Makes a node more or less popular. 1 is normal, 0 means nobody chooses it.</summary>
@@ -195,6 +232,7 @@ namespace OneCity.Npc
             person.Place = resident.Job;
             person.IsOnDuty = true;
             person.Node = place.Node;
+            (person.From, person.To) = (person.To, person.From);
             GoToWorkerSpot(ref person, place);
             StartWork(ref person, place);
             person.Position = person.Target;
@@ -205,6 +243,7 @@ namespace OneCity.Npc
         /// <summary>Removes a person. The last person takes over the freed index.</summary>
         public void RemoveAt(int index)
         {
+            StopTalking(ref _people[index]);
             if (_people[index].IsLeaving)
                 LeavingCount--;
             ForgetPlace(ref _people[index]);
@@ -225,6 +264,10 @@ namespace OneCity.Npc
 
             person.IsLeaving = true;
             LeavingCount++;
+            // Runs to safety first. The way home is planned after that.
+            if (person.IsFleeing)
+                return;
+            StopTalking(ref person);
             if (!CancelVisit(ref person))
                 PlanFrom(ref person, person.To);
         }
@@ -240,6 +283,7 @@ namespace OneCity.Npc
             {
                 _time += step;
                 _thoughtsLeft = ThoughtsPerStep;
+                ForgetOldDangers();
                 _grid.Clear(Count);
                 for (int i = 0; i < Count; i++)
                 {
@@ -247,7 +291,11 @@ namespace OneCity.Npc
                         _grid.Add(i, _people[i].Position);
                 }
                 for (int i = 0; i < Count; i++)
+                {
+                    NoticeDanger(ref _people[i]);
+                    LookForCompany(i);
                     Move(i, step);
+                }
             }
         }
 
@@ -272,6 +320,8 @@ namespace OneCity.Npc
                 Id = ++_lastId,
                 Place = -1,
                 Route = route,
+                TalkAgainAt = _time + _random.NextDouble() * 20d,
+                LastDanger = _lastDanger,
                 Resident = resident,
                 From = node,
                 To = to,
@@ -328,7 +378,7 @@ namespace OneCity.Npc
 
             // Slow down for sharp corners instead of turning on the spot.
             float facing = Vector3.Dot(person.Forward, direction);
-            Vector3 wanted = direction * Mathf.Min(person.PreferredSpeed * Mathf.Clamp(facing, 0.3f, 1f), speedLimit);
+            Vector3 wanted = direction * Mathf.Min(GetPace(person) * Mathf.Clamp(facing, 0.3f, 1f), speedLimit);
 
             // Lets people step aside even while standing still.
             if (avoidance.HasBlocker)
@@ -363,6 +413,7 @@ namespace OneCity.Npc
         {
             var result = new Avoidance { SpeedLimit = float.MaxValue, NearestAhead = LookAhead };
             ref readonly Pedestrian self = ref _people[index];
+            float pace = GetPace(self);
             // Shoulder to shoulder in a jam. Without this, a crowded corner could lock up for good.
             float squeezedRadius = _radius * Mathf.Lerp(1f, SqueezedSize, GetSqueeze(self));
 
@@ -378,7 +429,7 @@ namespace OneCity.Npc
                             continue;
                         ref readonly Pedestrian person = ref _people[other];
                         AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
-                            person.Position, person.Velocity, squeezedRadius, squeezedRadius, 0.5f, self.PreferredSpeed);
+                            person.Position, person.Velocity, squeezedRadius, squeezedRadius, 0.5f, pace);
                     }
 
                     for (int other = _fixedGrid.First(x, z); other >= 0; other = _fixedGrid.Next(other))
@@ -387,7 +438,7 @@ namespace OneCity.Npc
                             continue;
                         ref readonly Obstacle obstacle = ref _fixedObstacles[other];
                         AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
-                            obstacle.Position, Vector3.zero, _radius, obstacle.Radius, 1f, self.PreferredSpeed);
+                            obstacle.Position, Vector3.zero, _radius, obstacle.Radius, 1f, pace);
                     }
                 }
             }
@@ -395,7 +446,7 @@ namespace OneCity.Npc
             foreach (Obstacle obstacle in _obstacles)
             {
                 AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
-                    obstacle.Position, Vector3.zero, _radius, obstacle.Radius, 1f, self.PreferredSpeed);
+                    obstacle.Position, Vector3.zero, _radius, obstacle.Radius, 1f, pace);
             }
 
             return result;
@@ -463,6 +514,11 @@ namespace OneCity.Npc
         private void ReachNode(ref Pedestrian person)
         {
             int node = person.To;
+            if (person.IsFleeing)
+            {
+                KeepRunning(ref person, node);
+                return;
+            }
             person.RouteIndex++;
 
             if (person.RouteIndex >= person.Route.Count)
@@ -551,6 +607,13 @@ namespace OneCity.Npc
         // Steps to a free place at the edge of the footpath first, out of everyone's way.
         private void StartActionHere(ref Pedestrian person)
         {
+            FindSpotAtEdge(ref person);
+            person.Timer = 0f;
+            person.Activity = PedestrianActivity.GoingToSpot;
+        }
+
+        private void FindSpotAtEdge(ref Pedestrian person)
+        {
             Vector3 a = _graph.GetPosition(person.From);
             Vector3 b = _graph.GetPosition(person.To);
             float length = Vector3.Distance(a, b);
@@ -567,17 +630,13 @@ namespace OneCity.Npc
                 float distance = Mathf.Clamp(here - back, Mathf.Min(1f, length * 0.5f), length);
                 person.Target = Vector3.Lerp(a, b, distance / length) + right * (side * edge);
                 person.Facing = right * -side;
-                if (IsFreeToStand(person.Id, person.Target))
+                if (IsFreeToStand(person.Id, person.Target, 0.7f))
                     break;
             }
-
-            person.Timer = 0f;
-            person.Activity = PedestrianActivity.GoingToSpot;
         }
 
-        private bool IsFreeToStand(int id, Vector3 position)
+        private bool IsFreeToStand(int id, Vector3 position, float space)
         {
-            const float space = 0.7f;
             int cellX = _grid.ToCell(position.x);
             int cellZ = _grid.ToCell(position.z);
             for (int x = cellX - 1; x <= cellX + 1; x++)
@@ -589,7 +648,8 @@ namespace OneCity.Npc
                         if (!_grid.IsInCell(other, x, z) || other >= Count)
                             continue;
                         ref readonly Pedestrian person = ref _people[other];
-                        bool isStaying = person.Activity == PedestrianActivity.GoingToSpot || person.Activity == PedestrianActivity.UsingPlace;
+                        bool isStaying = person.Activity == PedestrianActivity.GoingToSpot || person.Activity == PedestrianActivity.UsingPlace
+                            || person.Activity == PedestrianActivity.Watching;
                         Vector3 taken = isStaying ? person.Target : person.Position;
                         if (person.Id != id && person.Activity != PedestrianActivity.Walking && Flat(taken - position).sqrMagnitude < space * space)
                             return false;
@@ -616,6 +676,14 @@ namespace OneCity.Npc
 
             switch (person.Activity)
             {
+                case PedestrianActivity.Talking:
+                    KeepTalking(index, dt);
+                    break;
+
+                case PedestrianActivity.Watching:
+                    KeepWatching(index, dt);
+                    break;
+
                 case PedestrianActivity.Waiting:
                     PlaceVisits place = _places[person.Place];
                     if (!place.IsOpen(Hour))
@@ -677,7 +745,7 @@ namespace OneCity.Npc
             }
 
             Vector3 direction = toTarget / distance;
-            Vector3 wanted = direction * Mathf.Min(person.PreferredSpeed, 0.15f + distance * 1.5f);
+            Vector3 wanted = direction * Mathf.Min(GetPace(person), 0.15f + distance * 1.5f);
             // Close to the target, or after a while, people squeeze past instead of being pushed around for ever.
             if (distance > 0.6f && person.Timer < GiveWaySeconds)
                 wanted += Vector3.ClampMagnitude(FindPush(index) * PushStrength, MaxPushSpeed * 0.5f);
@@ -739,9 +807,16 @@ namespace OneCity.Npc
         private void EndVisit(ref Pedestrian person)
         {
             ForgetPlace(ref person);
+            WalkOn(ref person);
+        }
+
+        // Back onto the path the person came along, and on from its end.
+        private void WalkOn(ref Pedestrian person)
+        {
             person.Activity = PedestrianActivity.Walking;
             person.BlockedTime = 0f;
-            ContinueFrom(ref person, person.Node);
+            KeepLateral(ref person);
+            PlanFrom(ref person, person.To);
         }
 
         private void ForgetPlace(ref Pedestrian person)

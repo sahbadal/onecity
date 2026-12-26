@@ -82,12 +82,16 @@ namespace OneCity.Npc.Editor
 
         private static string Describe(Pedestrian person)
         {
+            if (person.IsFleeing)
+                return "Running away!";
             if (person.IsLeaving)
                 return "Going home";
             if (person.IsOnDuty && person.Activity != PedestrianActivity.Working)
                 return "Going to work";
             switch (person.Activity)
             {
+                case PedestrianActivity.Talking: return "Talking";
+                case PedestrianActivity.Watching: return "Watching what is going on";
                 case PedestrianActivity.Working: return person.IsInside ? "Working inside" : "Working";
                 case PedestrianActivity.Waiting: return "Waiting in line";
                 case PedestrianActivity.GoingToSpot: return "Stepping up";

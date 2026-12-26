@@ -106,6 +106,12 @@ namespace OneCity.Npc
                 Drop();
         }
 
+        internal void EnjoyTalk()
+        {
+            if (Mind.TalkNeed >= 0)
+                _needs[Mind.TalkNeed] = Mathf.Max(0f, _needs[Mind.TalkNeed] - 0.5f);
+        }
+
         internal void Drop()
         {
             _plan.Clear();

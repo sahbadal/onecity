@@ -18,6 +18,7 @@ namespace OneCity.Core
         private readonly int[] _edgeTarget;
         private readonly float[] _edgeLength;
         private readonly float[] _edgeWidth;
+        private readonly bool[] _edgeIsCrossing;
 
         private readonly float[] _cost;
         private readonly int[] _cameFrom;
@@ -52,12 +53,13 @@ namespace OneCity.Core
             _edgeTarget = new int[valid.Count * 2];
             _edgeLength = new float[valid.Count * 2];
             _edgeWidth = new float[valid.Count * 2];
+            _edgeIsCrossing = new bool[valid.Count * 2];
             var next = (int[])_firstEdge.Clone();
             foreach (PathNetwork.Link link in valid)
             {
                 float length = Vector3.Distance(positions[link.A], positions[link.B]);
-                AddEdge(next[link.A]++, link.B, length, link.Width);
-                AddEdge(next[link.B]++, link.A, length, link.Width);
+                AddEdge(next[link.A]++, link.B, length, link);
+                AddEdge(next[link.B]++, link.A, length, link);
             }
 
             var entrances = new List<int>();
@@ -83,15 +85,10 @@ namespace OneCity.Core
         public int GetNeighbour(int node, int index) => _edgeTarget[_firstEdge[node] + index];
         public bool AreConnected(int a, int b) => _component[a] == _component[b];
 
-        public float GetWidth(int from, int to)
-        {
-            for (int edge = _firstEdge[from]; edge < _firstEdge[from + 1]; edge++)
-            {
-                if (_edgeTarget[edge] == to)
-                    return _edgeWidth[edge];
-            }
-            throw new ArgumentException($"Nodes {from} and {to} are not linked.");
-        }
+        public float GetWidth(int from, int to) => _edgeWidth[FindEdge(from, to)];
+
+        /// <summary>True if this path leads across a road.</summary>
+        public bool IsCrossing(int from, int to) => _edgeIsCrossing[FindEdge(from, to)];
 
         /// <summary>Fills the route with nodes from start to goal, both included.</summary>
         public bool TryFindRoute(int start, int goal, List<int> route)
@@ -135,6 +132,16 @@ namespace OneCity.Core
             return false;
         }
 
+        private int FindEdge(int from, int to)
+        {
+            for (int edge = _firstEdge[from]; edge < _firstEdge[from + 1]; edge++)
+            {
+                if (_edgeTarget[edge] == to)
+                    return edge;
+            }
+            throw new ArgumentException($"Nodes {from} and {to} are not linked.");
+        }
+
         private static float FlatDistance(Vector3 a, Vector3 b)
         {
             float x = a.x - b.x;
@@ -142,11 +149,12 @@ namespace OneCity.Core
             return Mathf.Sqrt(x * x + z * z);
         }
 
-        private void AddEdge(int edge, int target, float length, float width)
+        private void AddEdge(int edge, int target, float length, PathNetwork.Link link)
         {
             _edgeTarget[edge] = target;
             _edgeLength[edge] = length;
-            _edgeWidth[edge] = width;
+            _edgeWidth[edge] = link.Width;
+            _edgeIsCrossing[edge] = link.IsCrossing;
         }
 
         private void Visit(int node, float cost, int from)

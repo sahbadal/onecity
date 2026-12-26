@@ -15,6 +15,9 @@ namespace OneCity.Npc
         [SerializeField] private PathNetwork _network;
         [SerializeField] private PedestrianSettings _settings;
 
+        [Tooltip("1 = normal. Higher makes everybody walk faster and talk less, for example in the rain.")]
+        [SerializeField, Range(0.5f, 2f)] private float _hurry = 1f;
+
         [Tooltip("Whose eyes to hide arrivals from. Empty = the main camera.")]
         [SerializeField] private Camera _viewer;
 
@@ -34,7 +37,16 @@ namespace OneCity.Npc
         private float _changeBudget;
         private bool _fillNow;
 
+        /// <summary>Raised when someone greets the player. A dialogue system can start from here.</summary>
+        public event System.Action<PedestrianBody, Resident> PlayerGreeted;
+
         public int Count => _simulation?.Count ?? 0;
+
+        public float Hurry
+        {
+            get => _hurry;
+            set => _hurry = Mathf.Clamp(value, 0.5f, 2f);
+        }
 
         /// <summary>People who are at work now.</summary>
         public int WorkingCount
@@ -68,6 +80,11 @@ namespace OneCity.Npc
             _simulation.SetFixedObstacles(_network);
             _simulation.SetPlaces(_places, _placeNodes);
             _simulation.VisitChance = _settings.VisitChance;
+            _simulation.MinTalkSeconds = _settings.MinTalkSeconds;
+            _simulation.MaxTalkSeconds = _settings.MaxTalkSeconds;
+            _simulation.MaxTalkGroup = _settings.MaxTalkGroup;
+            _simulation.RunSpeed = _settings.RunSpeed;
+            _simulation.BraveShare = _settings.BraveShare;
             UpdateTime();
             RefreshZones();
 
@@ -79,6 +96,7 @@ namespace OneCity.Npc
 
             _world.Clock.TimeJumped += OnTimeJumped;
             _world.Clock.HourChanged += OnHourChanged;
+            CrowdAlarm.WasSetOff += OnAlarm;
             _fillNow = true;
         }
 
@@ -88,6 +106,7 @@ namespace OneCity.Npc
                 return;
             _world.Clock.TimeJumped -= OnTimeJumped;
             _world.Clock.HourChanged -= OnHourChanged;
+            CrowdAlarm.WasSetOff -= OnAlarm;
         }
 
         private void Update()
@@ -101,11 +120,14 @@ namespace OneCity.Npc
             for (int i = 0; i < obstacles.Count; i++)
                 _simulation.AddObstacle(obstacles[i].transform.position, obstacles[i].Radius);
 
+            _simulation.Hurry = _hurry;
+            _simulation.Talkativeness = _settings.Talkativeness / (_hurry * _hurry);
             _simulation.Step(Time.deltaTime);
 
             for (int i = 0; i < _bodies.Count; i++)
             {
                 string animation = _simulation.GetAnimation(i, out bool isSitting);
+                UpdateAttention(i, obstacles, ref animation);
                 _bodies[i].Show(_simulation[i], animation, isSitting);
             }
         }
@@ -214,6 +236,53 @@ namespace OneCity.Npc
                 }
                 _simulation.SetCrowd(node, crowd);
             }
+        }
+
+        /// <summary>Scares people within the radius, and those who come near while it lasts.</summary>
+        public void Alarm(Vector3 position, float radius, float seconds) => _simulation?.AddDanger(position, radius, seconds);
+
+        private void OnAlarm(CrowdAlarm alarm) => Alarm(alarm.transform.position, alarm.Radius, alarm.Seconds);
+
+        private void UpdateAttention(int index, IReadOnlyList<CrowdObstacle> obstacles, ref string animation)
+        {
+            PedestrianBody body = _bodies[index];
+            ref readonly Pedestrian person = ref _simulation[index];
+            if (_simulation.TryGetLookTarget(index, out Vector3 target))
+            {
+                body.LookAt(true, target + Vector3.up * 1.5f);
+                return;
+            }
+
+            CrowdObstacle nearest = FindNearest(person.Position, obstacles);
+            if (nearest == null || person.IsInside)
+            {
+                body.LookAt(false, default);
+                return;
+            }
+
+            float time = Time.time;
+            Vector3 player = nearest.transform.position;
+            if (body.Attention.Update(person, player, time, Time.deltaTime))
+                PlayerGreeted?.Invoke(body, person.Resident);
+            body.LookAt(body.Attention.IsLooking(time), player);
+            if (body.Attention.IsGreeting(time))
+                animation = "Greet";
+        }
+
+        private static CrowdObstacle FindNearest(Vector3 position, IReadOnlyList<CrowdObstacle> obstacles)
+        {
+            const float noticeDistance = 6f;
+            CrowdObstacle nearest = null;
+            float best = noticeDistance * noticeDistance;
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                float distance = (obstacles[i].transform.position - position).sqrMagnitude;
+                if (!obstacles[i].AttractsAttention || distance >= best)
+                    continue;
+                best = distance;
+                nearest = obstacles[i];
+            }
+            return nearest;
         }
 
         private void OnHourChanged(int hour) => ApplyZones();

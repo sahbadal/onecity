@@ -52,7 +52,12 @@ namespace OneCity.Npc
             var root = new GameObject("Pedestrian");
             root.transform.SetParent(_parent, false);
             AddShape(root, PrimitiveType.Capsule, new Vector3(0f, 0.85f, 0f), new Vector3(0.45f, 0.85f, 0.45f));
-            AddShape(root, PrimitiveType.Cube, new Vector3(0f, 1.45f, 0.22f), new Vector3(0.12f, 0.1f, 0.16f));
+
+            // The nose hangs on a head that can turn.
+            var head = new GameObject("Head");
+            head.transform.SetParent(root.transform, false);
+            head.transform.localPosition = new Vector3(0f, 1.45f, 0f);
+            AddShape(head, PrimitiveType.Cube, new Vector3(0f, 0f, 0.22f), new Vector3(0.12f, 0.1f, 0.16f));
             return root;
         }
 

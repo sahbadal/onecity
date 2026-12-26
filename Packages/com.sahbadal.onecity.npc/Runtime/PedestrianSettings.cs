@@ -40,6 +40,18 @@ namespace OneCity.Npc
             "Neha", "Nikhil", "Pooja", "Priya", "Rahul", "Ramesh", "Riya", "Salma", "Sanjay", "Sunita", "Vikram", "Zoya"
         };
 
+        [Header("Talking")]
+        [Tooltip("How readily people stop for a chat when they meet. 0 = never.")]
+        [SerializeField, Range(0f, 1f)] private float _talkativeness = 0.4f;
+        [SerializeField, Min(1f)] private float _minTalkSeconds = 10f;
+        [SerializeField, Min(1f)] private float _maxTalkSeconds = 40f;
+        [SerializeField, Range(2, 6)] private int _maxTalkGroup = 4;
+
+        [Header("Danger")]
+        [SerializeField, Min(1f)] private float _runSpeed = 3.5f;
+        [Tooltip("How many people stop and watch from a distance instead of running away.")]
+        [SerializeField, Range(0f, 1f)] private float _braveShare = 0.25f;
+
         [Header("Places")]
         [Tooltip("How often a trip is to a bench, shop or other place. 0 = never, 1 = always. Not used by people with a mind.")]
         [SerializeField, Range(0f, 1f)] private float _visitChance = 0.5f;
@@ -59,6 +71,12 @@ namespace OneCity.Npc
         public float MinSpeed => Mathf.Min(_minSpeed, _maxSpeed);
         public float MaxSpeed => Mathf.Max(_minSpeed, _maxSpeed);
         public float BodyRadius => _bodyRadius;
+        public float Talkativeness => _talkativeness;
+        public float MinTalkSeconds => Mathf.Min(_minTalkSeconds, _maxTalkSeconds);
+        public float MaxTalkSeconds => Mathf.Max(_minTalkSeconds, _maxTalkSeconds);
+        public int MaxTalkGroup => _maxTalkGroup;
+        public float RunSpeed => _runSpeed;
+        public float BraveShare => _braveShare;
         public float WakeHour => _wakeHour;
         public float BedHour => _bedHour;
         public float HourVariation => _hourVariation;
