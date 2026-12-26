@@ -132,12 +132,15 @@ namespace OneCity.Dev.Editor
         }
 
         [MenuItem("Tools/OneCity Dev/Build Scene 04 - Places")]
-        private static void BuildPlacesScene() => BuildLivingCity("04_Places", false);
+        private static void BuildPlacesScene() => BuildLivingCity("04_Places", SettingsFolder, false);
 
         [MenuItem("Tools/OneCity Dev/Build Scene 05 - Goals")]
-        private static void BuildGoalsScene() => BuildLivingCity("05_Goals", true);
+        private static void BuildGoalsScene() => BuildLivingCity("05_Goals", $"{SettingsFolder}/Goals", true);
 
-        private static void BuildLivingCity(string sceneName, bool hasGoals)
+        [MenuItem("Tools/OneCity Dev/Build Scene 06 - Daily Life")]
+        private static void BuildDailyLifeScene() => BuildLivingCity("06_DailyLife", $"{SettingsFolder}/DailyLife", true);
+
+        private static void BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals)
         {
             if (!TryStartScene(sceneName, new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
                 return;
@@ -150,6 +153,7 @@ namespace OneCity.Dev.Editor
                 ["Kiosk"] = GetMaterial("Stall", new Color(0.95f, 0.6f, 0.1f)),
                 ["Shop Window"] = GetMaterial("Shop", new Color(0.3f, 0.6f, 0.9f)),
                 ["Bus Stop"] = GetMaterial("BusStop", new Color(0.9f, 0.85f, 0.2f)),
+                ["Office Door"] = GetMaterial("Office", new Color(0.55f, 0.35f, 0.75f)),
                 ["ATM"] = GetMaterial("ATM", new Color(0.2f, 0.8f, 0.4f)),
                 ["Bench"] = GetMaterial("Bench", new Color(0.45f, 0.28f, 0.15f))
             };
@@ -162,7 +166,6 @@ namespace OneCity.Dev.Editor
             var network = new GameObject("Path Network").AddComponent<PathNetwork>();
             AutoFootpathEditor.Generate(network.gameObject.AddComponent<AutoFootpath>());
 
-            string settingsFolder = hasGoals ? $"{SettingsFolder}/Goals" : SettingsFolder;
             PedestrianSystem pedestrians = PedestrianSystemCreator.Create(network, settingsFolder);
             ShowNoArrivals(settingsFolder);
             if (hasGoals)

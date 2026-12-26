@@ -22,9 +22,10 @@ namespace OneCity.Npc
                 _free.Add(new Stack<PedestrianBody>());
         }
 
-        public PedestrianBody Get()
+        public int CharacterCount => _free.Count;
+
+        public PedestrianBody Get(int index)
         {
-            int index = Random.Range(0, _free.Count);
             if (_free[index].Count > 0)
             {
                 PedestrianBody reused = _free[index].Pop();

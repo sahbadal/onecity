@@ -12,13 +12,13 @@ namespace OneCity.Npc
 
         private readonly List<int> _plan = new List<int>();
         private readonly List<int> _history = new List<int>();
-        private float[] _needs = System.Array.Empty<float>();
+        private readonly float[] _needs;
         private ulong _facts;
         private int _step;
         private double _lastHours;
         private double _nextThought;
 
-        public MindModel Mind { get; private set; }
+        public MindModel Mind { get; }
 
         /// <summary>Index of the goal being worked on, or -1.</summary>
         public int Goal { get; private set; } = -1;
@@ -39,26 +39,26 @@ namespace OneCity.Npc
 
         internal MindModel.Action CurrentAction => Mind.Actions[_plan[_step]];
 
-        internal void Reset(MindModel mind, double cityHours, System.Random random)
+        internal Brain(MindModel mind, System.Random random)
         {
             Mind = mind;
-            _lastHours = cityHours;
-            _nextThought = 0d;
-            _history.Clear();
-            Drop();
-            ImpossibleGoal = -1;
-
-            if (_needs.Length != mind.Needs.Length)
-                _needs = new float[mind.Needs.Length];
-            for (int i = 0; i < _needs.Length; i++)
-                _needs[i] = (float)random.NextDouble() * 0.8f;
-
-            _facts = 0;
+            _needs = new float[mind.Needs.Length];
             for (int i = 0; i < mind.StartFacts.Length; i++)
             {
                 if (random.NextDouble() < mind.StartFacts[i].Chance)
                     _facts |= mind.StartFactBits[i];
             }
+        }
+
+        /// <summary>Call when this person leaves home. What happened there is unknown, so needs start at random.</summary>
+        internal void GoOut(double cityHours, System.Random random)
+        {
+            Drop();
+            ImpossibleGoal = -1;
+            _lastHours = cityHours;
+            _nextThought = 0d;
+            for (int i = 0; i < _needs.Length; i++)
+                _needs[i] = (float)random.NextDouble() * 0.8f;
         }
 
         internal bool IsReadyToThink(double time) => !HasPlan && time >= _nextThought;

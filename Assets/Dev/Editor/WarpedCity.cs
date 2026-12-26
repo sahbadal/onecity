@@ -110,6 +110,9 @@ namespace OneCity.Dev.Editor
                 AddProp("Shop Window", middle, wall, new Vector3(4f, 2.4f, 0.2f));
             }
 
+            if (_blockNumber % 3 == 0)
+                AddProp("Office Door", block.x + block.width * 0.22f, wall, new Vector3(1.4f, 2.3f, 0.2f));
+
             // Along the back wall: a kiosk and two benches.
             float back = block.y + block.height - footpath;
             AddProp("Kiosk", middle, back + 0.3f, new Vector3(1.6f, 1.6f, 0.6f));

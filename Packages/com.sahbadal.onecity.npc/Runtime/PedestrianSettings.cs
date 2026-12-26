@@ -28,6 +28,18 @@ namespace OneCity.Npc
         [Tooltip("Each person gets one of these at random. Add one twice to make it twice as common. Empty = people only stroll and visit places.")]
         [SerializeField] private List<NpcMind> _minds = new List<NpcMind>();
 
+        [Header("Daily life")]
+        [Tooltip("City hours when most people get up and go to bed. The Population Profile still decides how many are outside.")]
+        [SerializeField, Range(0f, 24f)] private float _wakeHour = 7f;
+        [SerializeField, Range(0f, 24f)] private float _bedHour = 23f;
+        [Tooltip("How many hours earlier or later this can be for one person.")]
+        [SerializeField, Range(0f, 6f)] private float _hourVariation = 1.5f;
+        [SerializeField] private List<string> _names = new List<string>
+        {
+            "Aarav", "Aditi", "Anil", "Arjun", "Deepa", "Farhan", "Ishaan", "Kavita", "Kiran", "Lakshmi", "Meera", "Mohan",
+            "Neha", "Nikhil", "Pooja", "Priya", "Rahul", "Ramesh", "Riya", "Salma", "Sanjay", "Sunita", "Vikram", "Zoya"
+        };
+
         [Header("Places")]
         [Tooltip("How often a trip is to a bench, shop or other place. 0 = never, 1 = always. Not used by people with a mind.")]
         [SerializeField, Range(0f, 1f)] private float _visitChance = 0.5f;
@@ -47,6 +59,10 @@ namespace OneCity.Npc
         public float MinSpeed => Mathf.Min(_minSpeed, _maxSpeed);
         public float MaxSpeed => Mathf.Max(_minSpeed, _maxSpeed);
         public float BodyRadius => _bodyRadius;
+        public float WakeHour => _wakeHour;
+        public float BedHour => _bedHour;
+        public float HourVariation => _hourVariation;
+        public IReadOnlyList<string> Names => _names;
         public List<NpcMind> Minds => _minds;
         public float VisitChance => _visitChance;
         public List<PlaceType> PlaceTypes => _placeTypes;

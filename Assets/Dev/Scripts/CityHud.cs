@@ -14,7 +14,8 @@ namespace OneCity.Dev
         {
             CityWorld world = CityWorld.Active;
             if (world != null && _pedestrians != null)
-                GUI.Box(new Rect(10, 10, 260, 50), $"{world.Clock}\nPeople: {_pedestrians.Count} / {world.TargetPopulation}");
+                GUI.Box(new Rect(10, 10, 260, 65), 
+                    $"{world.Clock}\nPeople: {_pedestrians.Count} (wanted out: {world.TargetPopulation})\nAt work: {_pedestrians.WorkingCount}");
         }
     }
 }

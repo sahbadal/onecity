@@ -34,6 +34,12 @@ namespace OneCity.Npc
         [SerializeField, Range(0f, 24f)] private float _closeHour;
         [SerializeField, Min(0f)] private float _popularity = 1f;
 
+        [Header("Work")]
+        [Tooltip("People who work here during the opening hours. The place stays closed until the first one arrives.")]
+        [SerializeField, Range(0, 30)] private int _workers;
+        [Tooltip("On: workers go inside and cannot be seen. Off: they stand beside the front.")]
+        [SerializeField] private bool _workInside;
+
         public string ObjectNames => _objectNames;
         public float MinSeconds => Mathf.Min(_minSeconds, _maxSeconds);
         public float MaxSeconds => Mathf.Max(_minSeconds, _maxSeconds);
@@ -45,13 +51,11 @@ namespace OneCity.Npc
         public int QueueLength => _queueLength;
         public float Popularity => _popularity;
 
-        public bool IsOpen(float hour)
-        {
-            if (Mathf.Approximately(_openHour, _closeHour))
-                return true;
-            return _openHour < _closeHour
-                ? hour >= _openHour && hour < _closeHour
-                : hour >= _openHour || hour < _closeHour;
-        }
+        public float OpenHour => _openHour;
+        public float CloseHour => _closeHour;
+        public int Workers => _workers;
+        public bool WorkInside => _workInside;
+
+        public bool IsOpen(float hour) => DayTime.IsBetween(hour, _openHour, _closeHour);
     }
 }

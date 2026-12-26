@@ -12,7 +12,9 @@ namespace OneCity.Npc
         private readonly Vector3[] _queueSpots;
         private readonly int[] _users;
         private readonly List<int> _queue = new List<int>();
+        private readonly Vector3[] _workerSpots;
         private int _expected;
+        private int _workersPresent;
 
         public PlaceVisits(Place place, int node)
         {
@@ -20,6 +22,11 @@ namespace OneCity.Npc
             Node = node;
             SpotForward = place.GetSpotForward();
             QueueForward = place.GetQueueForward();
+            WorkerForward = place.GetWorkerForward();
+
+            _workerSpots = new Vector3[Mathf.Max(1, place.Type.Workers)];
+            for (int i = 0; i < _workerSpots.Length; i++)
+                _workerSpots[i] = place.GetWorkerSpot(i);
 
             _users = new int[place.Spots];
             _spots = new Vector3[place.Spots];
@@ -32,6 +39,10 @@ namespace OneCity.Npc
         }
 
         public PlaceType Type { get; }
+
+        /// <summary>True when somebody has the job of opening this place.</summary>
+        public bool HasStaff { get; set; }
+        public Vector3 WorkerForward { get; }
         public int Node { get; }
         public Vector3 SpotForward { get; }
         public Vector3 QueueForward { get; }
@@ -39,6 +50,12 @@ namespace OneCity.Npc
 
         public Vector3 GetSpot(int index) => _spots[index];
         public Vector3 GetQueueSpot(int position) => _queueSpots[Mathf.Clamp(position, 0, _queueSpots.Length - 1)];
+
+        public bool IsOpen(float hour) => Type.IsOpen(hour) && (!HasStaff || _workersPresent > 0);
+        public Vector3 GetWorkerSpot(int index) => _workerSpots[index % _workerSpots.Length];
+        public int WorkersPresent => _workersPresent;
+        public void StartWork() => _workersPresent++;
+        public void EndWork() => _workersPresent--;
 
         public void Expect() => _expected++;
         public void Arrive(int person) => _queue.Add(person);

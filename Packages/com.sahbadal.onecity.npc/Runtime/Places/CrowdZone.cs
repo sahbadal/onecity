@@ -27,14 +27,7 @@ namespace OneCity.Npc
             set => _size = value;
         }
 
-        public bool IsActive(float hour)
-        {
-            if (Mathf.Approximately(_startHour, _endHour))
-                return true;
-            return _startHour < _endHour
-                ? hour >= _startHour && hour < _endHour
-                : hour >= _startHour || hour < _endHour;
-        }
+        public bool IsActive(float hour) => DayTime.IsBetween(hour, _startHour, _endHour);
 
         public bool Contains(Vector3 position)
         {

@@ -36,6 +36,17 @@ namespace OneCity.Npc
             return ToWorld(side * ((_spots - 1) * 0.5f * _type.SpotSpacing + (index + 1) * QueueSpacing));
         }
 
+        // Beside the front, on the side without the queue.
+        public Vector3 GetWorkerSpot(int index)
+        {
+            if (_type.WorkInside)
+                return transform.position;
+            float side = _queueOnLeft ? -1f : 1f;
+            float sideways = side * ((_spots - 1) * 0.5f * _type.SpotSpacing + 0.9f + index * QueueSpacing);
+            return transform.position + Flat(transform.right) * sideways + Flat(transform.forward) * 0.25f;
+        }
+
+        public Vector3 GetWorkerForward() => Flat(transform.forward);
         public Vector3 GetSpotForward() => _type.IsSeat ? Flat(transform.forward) : -Flat(transform.forward);
         public Vector3 GetQueueForward() => Flat(transform.right) * (_queueOnLeft ? -1f : 1f);
 
@@ -60,6 +71,10 @@ namespace OneCity.Npc
                 Gizmos.DrawWireSphere(GetSpot(i), 0.2f);
                 Gizmos.DrawLine(GetSpot(i), GetSpot(i) + GetSpotForward() * 0.4f);
             }
+
+            Gizmos.color = new Color(0.4f, 1f, 0.5f);
+            for (int i = 0; i < _type.Workers && !_type.WorkInside; i++)
+                Gizmos.DrawWireSphere(GetWorkerSpot(i), 0.2f);
 
             Gizmos.color = new Color(1f, 0.8f, 0.3f);
             for (int i = 0; i < _type.QueueLength; i++)

@@ -36,6 +36,11 @@ namespace OneCity.Npc
 
         internal void Show(in Pedestrian person, string animation, bool isSitting)
         {
+            if (person.IsInside == gameObject.activeSelf)
+                gameObject.SetActive(!person.IsInside);
+            if (person.IsInside)
+                return;
+
             transform.SetPositionAndRotation(person.Position, Quaternion.LookRotation(person.Forward));
             if (_hasSpeed)
                 _animator.SetFloat(s_speed, person.Speed);

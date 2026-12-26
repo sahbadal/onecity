@@ -12,3 +12,5 @@
 - Minds: people have needs, choose goals and plan chains of actions (GOAP) to reach them.
 - NPC Mind window shows one person's needs, goal, plan and history.
 - Smoother walking: speed and facing always change gradually.
+- Residents: people have a name, a home, a day rhythm and possibly a job, and come back every day.
+- Places can have workers. They open when the first worker arrives and close when the last one leaves.

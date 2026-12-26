@@ -123,8 +123,8 @@ namespace OneCity.Npc.Tests
             PathGraph graph = _network.BuildGraph(new[] { _stall.transform.position }, 8f, out int[] nodes);
             var simulation = new PedestrianSimulation(graph, WalkingSide.Left, 1f, 1.5f, 0.25f, 2) { Hour = hour };
             simulation.SetPlaces(new[] { _stall }, nodes);
-            simulation.SetMinds(new[] { new MindModel(mind) });
-            simulation.TryAddAtNode(0);
+            var resident = new Resident { Brain = new Brain(new MindModel(mind), new System.Random(1)) };
+            simulation.TryAddAtNode(0, resident);
             return simulation;
         }
 

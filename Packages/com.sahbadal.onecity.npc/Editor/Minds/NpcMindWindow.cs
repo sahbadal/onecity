@@ -59,11 +59,17 @@ namespace OneCity.Npc.Editor
 
             if (_body == null || !_system.TryGetPerson(_body, out Pedestrian person))
             {
-                EditorGUILayout.HelpBox("Nobody is selected, or this person has left the city.", MessageType.Info);
+                EditorGUILayout.HelpBox("Nobody is selected, or this person is at home.", MessageType.Info);
                 return;
             }
 
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
+            Resident resident = person.Resident;
+            EditorGUILayout.LabelField("Name", resident.Name, EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Job", resident.HasJob
+                ? $"{resident.JobName}, {ToTime(resident.WorkStart)} to {ToTime(resident.WorkEnd)}"
+                : "None");
+            EditorGUILayout.LabelField("Awake", $"{ToTime(resident.WakeHour)} to {ToTime(resident.BedHour)}");
             EditorGUILayout.LabelField("Now", Describe(person));
             if (person.Brain == null)
                 EditorGUILayout.HelpBox("This person has no mind. Select the Pedestrian System and press 'Give people goals'.", MessageType.Info);
@@ -72,12 +78,17 @@ namespace OneCity.Npc.Editor
             EditorGUILayout.EndScrollView();
         }
 
+        private static string ToTime(float hour) => $"{(int)hour:00}:{(int)(hour * 60f) % 60:00}";
+
         private static string Describe(Pedestrian person)
         {
             if (person.IsLeaving)
-                return "Leaving the city";
+                return "Going home";
+            if (person.IsOnDuty && person.Activity != PedestrianActivity.Working)
+                return "Going to work";
             switch (person.Activity)
             {
+                case PedestrianActivity.Working: return person.IsInside ? "Working inside" : "Working";
                 case PedestrianActivity.Waiting: return "Waiting in line";
                 case PedestrianActivity.GoingToSpot: return "Stepping up";
                 case PedestrianActivity.UsingPlace: return "Busy";

@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22df213f1c56f414b82c2e901f1f1960, type: 3}
+  m_Name: PedestrianSettings
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.PedestrianSettings
+  _characters: []
+  _maxPedestrians: 300
+  _walkingSide: 0
+  _minSpeed: 1
+  _maxSpeed: 1.6
+  _bodyRadius: 0.25
+  _minds:
+  - {fileID: 11400000, guid: 970616b551f869243a04eec9d1d6cbd7, type: 2}
+  _wakeHour: 7
+  _bedHour: 23
+  _hourVariation: 1.5
+  _names:
+  - Aarav
+  - Aditi
+  - Anil
+  - Arjun
+  - Deepa
+  - Farhan
+  - Ishaan
+  - Kavita
+  - Kiran
+  - Lakshmi
+  - Meera
+  - Mohan
+  - Neha
+  - Nikhil
+  - Pooja
+  - Priya
+  - Rahul
+  - Ramesh
+  - Riya
+  - Salma
+  - Sanjay
+  - Sunita
+  - Vikram
+  - Zoya
+  _visitChance: 0.5
+  _placeTypes:
+  - {fileID: 11400000, guid: 8b9ba484bc9f61c4695dd32cefbf35fe, type: 2}
+  - {fileID: 11400000, guid: 8820b943d0165ad4eb6d67d3230f6292, type: 2}
+  - {fileID: 11400000, guid: 9c9cd4ff134d4904cb4f591d6c19b14a, type: 2}
+  - {fileID: 11400000, guid: 6a8b7723545eb6749bc240cf4e17f4a1, type: 2}
+  - {fileID: 11400000, guid: 9374c67bd99ca8349821f570b69c0c35, type: 2}
+  - {fileID: 11400000, guid: 0d9d910cb755f21499ac6b4952c5039e, type: 2}
+  _changesPerSecond: 5
+  _hiddenDistance: 200

@@ -8,7 +8,8 @@ namespace OneCity.Npc
         Walking,
         Waiting,
         GoingToSpot,
-        UsingPlace
+        UsingPlace,
+        Working
     }
 
     public struct Pedestrian
@@ -25,8 +26,17 @@ namespace OneCity.Npc
         /// <summary>Index of the place this person is going to or using, or -1.</summary>
         public int Place { get; internal set; }
 
+        /// <summary>Who this is. Null for a passer-by without a home or job.</summary>
+        public Resident Resident { get; internal set; }
+
         /// <summary>Needs, goal and plan. Null when no minds are used.</summary>
-        public Brain Brain { get; internal set; }
+        public Brain Brain => Resident?.Brain;
+
+        /// <summary>On the way to work or working.</summary>
+        public bool IsOnDuty { get; internal set; }
+
+        /// <summary>In a building, so not visible and not in anyone's way.</summary>
+        public bool IsInside { get; internal set; }
 
         internal Vector3 Target;
         internal Vector3 Facing;

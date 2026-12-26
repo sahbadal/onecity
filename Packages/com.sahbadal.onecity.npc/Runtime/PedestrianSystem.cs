@@ -28,11 +28,28 @@ namespace OneCity.Npc
         private PathGraph _graph;
         private PedestrianSimulation _simulation;
         private PedestrianBodyPool _pool;
+        private Roster _roster;
+        private System.Predicate<Resident> _shouldWork;
         private Camera _activeViewer;
         private float _changeBudget;
         private bool _fillNow;
 
         public int Count => _simulation?.Count ?? 0;
+
+        /// <summary>People who are at work now.</summary>
+        public int WorkingCount
+        {
+            get
+            {
+                int working = 0;
+                for (int i = 0; i < Count; i++)
+                {
+                    if (_simulation[i].Activity == PedestrianActivity.Working)
+                        working++;
+                }
+                return working;
+            }
+        }
 
         private void Start()
         {
@@ -45,15 +62,21 @@ namespace OneCity.Npc
                 return;
             }
 
+            int seed = System.Environment.TickCount;
             _simulation = new PedestrianSimulation(_graph, _settings.WalkingSide, _settings.MinSpeed, _settings.MaxSpeed,
-                _settings.BodyRadius, System.Environment.TickCount);
+                _settings.BodyRadius, seed);
             _simulation.SetFixedObstacles(_network);
             _simulation.SetPlaces(_places, _placeNodes);
             _simulation.VisitChance = _settings.VisitChance;
-            _simulation.CityHours = GetCityHours();
-            _simulation.SetMinds(BuildMinds());
+            UpdateTime();
             RefreshZones();
+
             _pool = new PedestrianBodyPool(_settings.Characters, transform);
+            _roster = new Roster(_graph, _places, _placeNodes, _settings, BuildMinds(), _pool.CharacterCount, new System.Random(seed));
+            for (int i = 0; i < _roster.WorkerCount; i++)
+                _simulation.AddStaff(_roster[i]);
+            _shouldWork = _simulation.ShouldWork;
+
             _world.Clock.TimeJumped += OnTimeJumped;
             _world.Clock.HourChanged += OnHourChanged;
             _fillNow = true;
@@ -70,6 +93,7 @@ namespace OneCity.Npc
         private void Update()
         {
             UpdateViewer();
+            UpdateTime();
             MatchPopulation();
 
             _simulation.ClearObstacles();
@@ -77,8 +101,6 @@ namespace OneCity.Npc
             for (int i = 0; i < obstacles.Count; i++)
                 _simulation.AddObstacle(obstacles[i].transform.position, obstacles[i].Radius);
 
-            _simulation.Hour = _world.Clock.Hour;
-            _simulation.CityHours = GetCityHours();
             _simulation.Step(Time.deltaTime);
 
             for (int i = 0; i < _bodies.Count; i++)
@@ -121,7 +143,13 @@ namespace OneCity.Npc
 
         public PedestrianBody GetRandomBody() => _bodies.Count > 0 ? _bodies[Random.Range(0, _bodies.Count)] : null;
 
-        private double GetCityHours() => _world.Clock.Day * 24d + _world.Clock.Hour;
+        private void UpdateTime()
+        {
+            CityClock clock = _world.Clock;
+            _simulation.Hour = clock.Hour;
+            _simulation.CityHours = clock.Day * 24d + clock.Hour;
+            _simulation.CityHoursPerSecond = 24f / (clock.RealMinutesPerDay * 60f) * clock.Speed;
+        }
 
         private List<MindModel> BuildMinds()
         {
@@ -193,69 +221,132 @@ namespace OneCity.Npc
         private void OnTimeJumped()
         {
             _fillNow = true;
-            _simulation.SkipTime(GetCityHours());
+            UpdateTime();
+            _simulation.SkipTime(_simulation.CityHours);
             ApplyZones();
         }
 
         private void MatchPopulation()
         {
             int target = Mathf.Min(_world.TargetPopulation, _settings.MaxPedestrians);
+            RemoveThoseWhoLeft();
 
+            if (_fillNow)
+            {
+                _fillNow = false;
+                RefillCity(target);
+                return;
+            }
+
+            SendWorkersOut();
+
+            _changeBudget = Mathf.Min(_changeBudget + _settings.ChangesPerSecond * Time.deltaTime, _settings.ChangesPerSecond);
+            for (int free = CountFree(); _changeBudget >= 1f && free != target; _changeBudget -= 1f)
+            {
+                if (free > target)
+                {
+                    SendSomeoneHome();
+                    free--;
+                }
+                else
+                {
+                    Resident resident = Count < _settings.MaxPedestrians + _roster.WorkerCount ? _roster.PickFree(_world.Clock.Hour, _shouldWork) : null;
+                    if (resident == null || !AddFromHome(resident))
+                        break;
+                    free++;
+                }
+            }
+        }
+
+        private void RemoveThoseWhoLeft()
+        {
             for (int i = Count - 1; i >= 0; i--)
             {
                 ref readonly Pedestrian person = ref _simulation[i];
                 if (person.HasLeft || (person.IsLeaving && IsHidden(person.Position)))
                     Remove(i);
             }
+        }
 
-            if (_fillNow)
+        // At the start and after a time jump everyone is put straight where they would be at this hour.
+        private void RefillCity(int target)
+        {
+            while (Count > 0)
+                Remove(Count - 1);
+
+            for (int i = 0; i < _roster.WorkerCount; i++)
             {
-                _fillNow = false;
-                while (Count > target)
-                    Remove(Random.Range(0, Count));
-                for (int i = 0; i < Count; i++)
-                    _simulation.CancelLeave(i);
-                for (int tries = (target - Count) * 4; Count < target && tries > 0; tries--)
-                    Add(_simulation.PickNode(), true);
-                return;
+                if (_simulation.ShouldWork(_roster[i]) && _simulation.TryAddAtWork(_roster[i]))
+                    AddBody(_roster[i]);
             }
 
-            _changeBudget = Mathf.Min(_changeBudget + _settings.ChangesPerSecond * Time.deltaTime, _settings.ChangesPerSecond);
-            while (_changeBudget >= 1f)
+            int free = 0;
+            for (int tries = target * 4; free < target && tries > 0; tries--)
             {
-                int staying = Count - _simulation.LeavingCount;
-                if (staying == target)
+                Resident resident = _roster.PickFree(_world.Clock.Hour, _shouldWork);
+                if (resident == null || !_simulation.TryAddAlongPath(_simulation.PickNode(), resident))
+                    continue;
+                AddBody(resident);
+                free++;
+            }
+        }
+
+        private void SendWorkersOut()
+        {
+            for (int i = 0; i < _roster.WorkerCount; i++)
+            {
+                if (!_roster[i].IsOutside && _simulation.ShouldWork(_roster[i]))
+                    AddFromHome(_roster[i]);
+            }
+        }
+
+        // The Population Profile counts people who are out by choice, not those at work.
+        private int CountFree()
+        {
+            int free = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                if (!_simulation[i].IsOnDuty && !_simulation[i].IsLeaving)
+                    free++;
+            }
+            return free;
+        }
+
+        private void SendSomeoneHome()
+        {
+            int choice = -1;
+            for (int attempt = 0; attempt < SpawnAttempts; attempt++)
+            {
+                int index = Random.Range(0, Count);
+                ref readonly Pedestrian person = ref _simulation[index];
+                if (person.IsOnDuty || person.IsLeaving)
+                    continue;
+                choice = index;
+                // Those who should be asleep go first.
+                if (!person.Resident.IsAwake(_world.Clock.Hour))
                     break;
-
-                _changeBudget -= 1f;
-                if (staying > target)
-                    _simulation.Leave(Random.Range(0, Count));
-                else if (Count < _settings.MaxPedestrians)
-                    AddOutOfSight();
             }
+            if (choice >= 0)
+                _simulation.Leave(choice);
         }
 
-        private void AddOutOfSight()
+        private bool AddFromHome(Resident resident)
         {
-            for (int i = 0; i < SpawnAttempts; i++)
+            int node = resident.Home;
+            for (int attempt = 0; node < 0 && attempt < SpawnAttempts; attempt++)
             {
-                int node = _simulation.PickNode();
-                if (IsHidden(_graph.GetPosition(node)) && Add(node, false))
-                    return;
+                int candidate = _simulation.PickNode();
+                if (IsHidden(_graph.GetPosition(candidate)))
+                    node = candidate;
             }
 
-            if (_graph.EntranceCount > 0)
-                Add(_graph.GetEntrance(Random.Range(0, _graph.EntranceCount)), false);
-        }
-
-        private bool Add(int node, bool alongPath)
-        {
-            if (!(alongPath ? _simulation.TryAddAlongPath(node) : _simulation.TryAddAtNode(node)))
+            if (node < 0 || !_simulation.TryAddAtNode(node, resident))
                 return false;
-
-            _bodies.Add(_pool.Get());
+            AddBody(resident);
             return true;
         }
+
+        private void AddBody(Resident resident) => _bodies.Add(_pool.Get(resident.Character));
 
         private void Remove(int index)
         {
