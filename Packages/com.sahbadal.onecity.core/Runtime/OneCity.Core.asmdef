@@ -1,0 +1,6 @@
+{
+  "name": "OneCity.Core",
+  "rootNamespace": "OneCity.Core",
+  "references": [],
+  "autoReferenced": true
+}

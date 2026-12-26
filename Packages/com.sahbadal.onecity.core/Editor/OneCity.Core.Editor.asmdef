@@ -1,0 +1,7 @@
+{
+  "name": "OneCity.Core.Editor",
+  "rootNamespace": "OneCity.Core.Editor",
+  "references": ["OneCity.Core"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

@@ -1,0 +1,14 @@
+{
+  "name": "OneCity.Core.Editor.Tests",
+  "rootNamespace": "OneCity.Core.Tests",
+  "references": [
+    "OneCity.Core",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": ["Editor"],
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

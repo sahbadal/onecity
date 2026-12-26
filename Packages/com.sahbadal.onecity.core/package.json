@@ -1,0 +1,11 @@
+{
+  "name": "com.sahbadal.onecity.core",
+  "displayName": "OneCity Core",
+  "version": "0.1.0",
+  "unity": "6000.3",
+  "description": "Shared base for the OneCity packages (NPCs, vehicles, birds).",
+  "author": {
+    "name": "Badal",
+    "url": "https://github.com/sahbadal"
+  }
+}

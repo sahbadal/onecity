@@ -1,0 +1,9 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- City clock with speed, pause, time jumps, and hour and day events.
+- Population profile: crowd size by time of day.
+- City World component with live controls in the Inspector.
