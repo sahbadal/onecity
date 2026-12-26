@@ -1,0 +1,14 @@
+{
+  "name": "com.sahbadal.onecity.npc",
+  "displayName": "OneCity NPC",
+  "version": "0.1.0",
+  "unity": "6000.3",
+  "description": "Pedestrians for the OneCity packages. Works on PC and Meta Quest.",
+  "author": {
+    "name": "Badal",
+    "url": "https://github.com/sahbadal"
+  },
+  "dependencies": {
+    "com.sahbadal.onecity.core": "0.1.0"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "OneCity.Npc",
+  "rootNamespace": "OneCity.Npc",
+  "references": ["OneCity.Core"],
+  "autoReferenced": true
+}

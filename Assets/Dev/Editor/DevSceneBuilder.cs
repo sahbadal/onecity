@@ -1,5 +1,8 @@
 using System.IO;
+using OneCity.Core;
 using OneCity.Core.Editor;
+using OneCity.Npc;
+using OneCity.Npc.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -10,33 +13,168 @@ namespace OneCity.Dev.Editor
     public static class DevSceneBuilder
     {
         private const string SceneFolder = "Assets/Dev/Scenes";
+        private const string SettingsFolder = "Assets/Dev/Settings";
+        private const string MaterialFolder = "Assets/Dev/Materials";
+
+        private const int BlocksPerSide = 3;
+        private const float BlockSize = 18f;
+        private const float RoadWidth = 8f;
+        private const float FootpathWidth = 3f;
+        private const float FootpathHeight = 0.05f;
 
         [MenuItem("Tools/OneCity Dev/Build Scene 01 - City Clock")]
         private static void BuildCityClockScene()
         {
-            string path = $"{SceneFolder}/01_CityClock.unity";
-            if (File.Exists(path) && !EditorUtility.DisplayDialog("Rebuild scene?", $"{path} will be replaced.", "Replace", "Cancel"))
+            if (!TryStartScene("01_CityClock", new Vector3(0f, 22f, -34f), 35f, out Scene scene, out string path))
                 return;
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                return;
-
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
-
-            Camera camera = Camera.main;
-            camera.transform.SetPositionAndRotation(new Vector3(0f, 22f, -34f), Quaternion.Euler(35f, 0f, 0f));
-
-            Object.FindFirstObjectByType<Light>().gameObject.AddComponent<SunPreview>();
 
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground";
             ground.transform.localScale = Vector3.one * 5f;
 
             new GameObject("Crowd Preview").AddComponent<CrowdPreview>();
-            Selection.activeGameObject = CityWorldCreator.Create("Assets/Dev/Settings").gameObject;
+            Selection.activeGameObject = CityWorldCreator.Create(SettingsFolder).gameObject;
+            EditorSceneManager.SaveScene(scene, path);
+        }
+
+        [MenuItem("Tools/OneCity Dev/Build Scene 02 - Sidewalk")]
+        private static void BuildSidewalkScene()
+        {
+            if (!TryStartScene("02_Sidewalk", new Vector3(0f, 42f, -48f), 45f, out Scene scene, out string path))
+                return;
+
+            Material road = GetMaterial("Road", new Color(0.18f, 0.18f, 0.2f));
+            Material footpath = GetMaterial("Footpath", new Color(0.62f, 0.62f, 0.6f));
+            Material building = GetMaterial("Building", new Color(0.72f, 0.55f, 0.42f));
+            Material crossing = GetMaterial("Crossing", new Color(0.9f, 0.9f, 0.9f));
+            Material player = GetMaterial("Player", new Color(0.9f, 0.2f, 0.2f));
+
+            float spacing = BlockSize + RoadWidth;
+            Transform city = new GameObject("City").transform;
+            AddBox(city, "Road", road, new Vector3(0f, -0.5f, 0f), new Vector3(spacing * BlocksPerSide, 1f, spacing * BlocksPerSide));
+
+            var network = new GameObject("Path Network").AddComponent<PathNetwork>();
+            var corners = new int[BlocksPerSide, BlocksPerSide, 4];
+            float corner = (BlockSize - FootpathWidth) * 0.5f;
+
+            for (int x = 0; x < BlocksPerSide; x++)
+            {
+                for (int z = 0; z < BlocksPerSide; z++)
+                {
+                    float middle = (BlocksPerSide - 1) * 0.5f;
+                    var centre = new Vector3((x - middle) * spacing, 0f, (z - middle) * spacing);
+                    float height = 4f + (x * 5 + z * 3) % 5;
+                    float buildingSize = BlockSize - FootpathWidth * 2f - 1f;
+                    AddBox(city, "Footpath", footpath, centre + Vector3.up * (FootpathHeight * 0.5f), new Vector3(BlockSize, FootpathHeight, BlockSize));
+                    AddBox(city, "Building", building, centre + Vector3.up * (height * 0.5f), new Vector3(buildingSize, height, buildingSize));
+
+                    // Corners: 0 front left, 1 front right, 2 back right, 3 back left.
+                    centre.y = FootpathHeight;
+                    corners[x, z, 0] = network.AddNode(centre + new Vector3(-corner, 0f, -corner));
+                    corners[x, z, 1] = network.AddNode(centre + new Vector3(corner, 0f, -corner));
+                    corners[x, z, 2] = network.AddNode(centre + new Vector3(corner, 0f, corner));
+                    corners[x, z, 3] = network.AddNode(centre + new Vector3(-corner, 0f, corner));
+                    int door = network.AddNode(centre + new Vector3(0f, 0f, -corner), true);
+
+                    network.SetLink(corners[x, z, 0], door, FootpathWidth);
+                    network.SetLink(door, corners[x, z, 1], FootpathWidth);
+                    network.SetLink(corners[x, z, 1], corners[x, z, 2], FootpathWidth);
+                    network.SetLink(corners[x, z, 2], corners[x, z, 3], FootpathWidth);
+                    network.SetLink(corners[x, z, 3], corners[x, z, 0], FootpathWidth);
+
+                    if (x > 0)
+                    {
+                        AddCrossing(city, network, crossing, corners[x - 1, z, 1], corners[x, z, 0]);
+                        AddCrossing(city, network, crossing, corners[x - 1, z, 2], corners[x, z, 3]);
+                    }
+                    if (z > 0)
+                    {
+                        AddCrossing(city, network, crossing, corners[x, z - 1, 3], corners[x, z, 0]);
+                        AddCrossing(city, network, crossing, corners[x, z - 1, 2], corners[x, z, 1]);
+                    }
+                }
+            }
+
+            GameObject obstacle = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            obstacle.name = "Player (move me)";
+            obstacle.transform.position = new Vector3(4f, 1f, -corner);
+            obstacle.transform.localScale = new Vector3(0.7f, 1f, 0.7f);
+            obstacle.GetComponent<Renderer>().sharedMaterial = player;
+            obstacle.AddComponent<CrowdObstacle>();
+
+            new GameObject("Hud").AddComponent<CityHud>();
+            PedestrianSystemCreator.Create(network, SettingsFolder);
+
+            // The camera sees the whole demo city, so nobody may pop in or out at a distance.
+            var settings = new SerializedObject(SettingsAssets.LoadOrCreate<PedestrianSettings>(SettingsFolder));
+            settings.FindProperty("_hiddenDistance").floatValue = 200f;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.SaveAssets();
+
+            Selection.activeGameObject = CityWorldCreator.Create(SettingsFolder).gameObject;
+            EditorSceneManager.SaveScene(scene, path);
+        }
+
+        private static bool TryStartScene(string sceneName, Vector3 cameraPosition, float cameraPitch, out Scene scene, out string path)
+        {
+            scene = default;
+            path = $"{SceneFolder}/{sceneName}.unity";
+            if (File.Exists(path) && !EditorUtility.DisplayDialog("Rebuild scene?", $"{path} will be replaced.", "Replace", "Cancel"))
+                return false;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return false;
 
             Directory.CreateDirectory(SceneFolder);
             AssetDatabase.Refresh();
-            EditorSceneManager.SaveScene(scene, path);
+            scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            Camera.main.transform.SetPositionAndRotation(cameraPosition, Quaternion.Euler(cameraPitch, 0f, 0f));
+            Object.FindFirstObjectByType<Light>().gameObject.AddComponent<SunPreview>();
+            return true;
+        }
+
+        private static void AddCrossing(Transform parent, PathNetwork network, Material material, int from, int to)
+        {
+            network.SetLink(from, to, FootpathWidth);
+            Vector3 a = network.GetPosition(from);
+            Vector3 b = network.GetPosition(to);
+            bool alongX = Mathf.Abs(b.x - a.x) > Mathf.Abs(b.z - a.z);
+
+            const int stripes = 5;
+            for (int i = 0; i < stripes; i++)
+            {
+                float t = (i + 0.5f) / stripes;
+                Vector3 position = (a + b) * 0.5f + (b - a).normalized * ((t - 0.5f) * RoadWidth);
+                position.y = FootpathHeight * 0.5f;
+                Vector3 size = alongX
+                    ? new Vector3(0.8f, FootpathHeight, FootpathWidth)
+                    : new Vector3(FootpathWidth, FootpathHeight, 0.8f);
+                AddBox(parent, "Crossing", material, position, size);
+            }
+        }
+
+        private static void AddBox(Transform parent, string boxName, Material material, Vector3 position, Vector3 size)
+        {
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = boxName;
+            box.isStatic = true;
+            box.transform.SetParent(parent, false);
+            box.transform.localPosition = position;
+            box.transform.localScale = size;
+            box.GetComponent<Renderer>().sharedMaterial = material;
+        }
+
+        private static Material GetMaterial(string materialName, Color color)
+        {
+            string path = $"{MaterialFolder}/{materialName}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material != null)
+                return material;
+
+            Directory.CreateDirectory(MaterialFolder);
+            AssetDatabase.Refresh();
+            material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { color = color };
+            AssetDatabase.CreateAsset(material, path);
+            return material;
         }
     }
 }

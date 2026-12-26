@@ -6,6 +6,14 @@
       "source": "embedded",
       "dependencies": {}
     },
+    "com.sahbadal.onecity.npc": {
+      "version": "file:com.sahbadal.onecity.npc",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.sahbadal.onecity.core": "0.1.0"
+      }
+    },
     "com.unity.ai.navigation": {
       "version": "2.0.16",
       "depth": 0,

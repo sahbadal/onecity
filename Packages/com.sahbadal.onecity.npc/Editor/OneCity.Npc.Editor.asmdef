@@ -1,0 +1,7 @@
+{
+  "name": "OneCity.Npc.Editor",
+  "rootNamespace": "OneCity.Npc.Editor",
+  "references": ["OneCity.Core", "OneCity.Core.Editor", "OneCity.Npc"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

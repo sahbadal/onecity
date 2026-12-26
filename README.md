@@ -15,6 +15,7 @@ Built for Meta Quest and PC from one codebase.
 | Path | Purpose |
 |---|---|
 | `Packages/com.sahbadal.onecity.core` | Shared base used by every OneCity package |
+| `Packages/com.sahbadal.onecity.npc` | Pedestrians |
 | `Assets` | Development and demo scenes only, never shipped in a package |
 
 ## Working on it
