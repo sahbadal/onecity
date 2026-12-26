@@ -10,6 +10,7 @@ namespace OneCity.Npc
     {
         private const float CloseToViewer = 6f;
         private const int SpawnAttempts = 8;
+        private const float MaxPlaceDistance = 8f;
 
         [SerializeField] private PathNetwork _network;
         [SerializeField] private PedestrianSettings _settings;
@@ -20,6 +21,9 @@ namespace OneCity.Npc
         private readonly List<PedestrianBody> _bodies = new List<PedestrianBody>();
         private readonly Plane[] _viewPlanes = new Plane[6];
 
+        private readonly List<Place> _places = new List<Place>();
+        private CrowdZone[] _zones;
+        private int[] _placeNodes;
         private CityWorld _world;
         private PathGraph _graph;
         private PedestrianSimulation _simulation;
@@ -44,15 +48,21 @@ namespace OneCity.Npc
             _simulation = new PedestrianSimulation(_graph, _settings.WalkingSide, _settings.MinSpeed, _settings.MaxSpeed,
                 _settings.BodyRadius, System.Environment.TickCount);
             _simulation.SetFixedObstacles(_network);
+            _simulation.SetPlaces(_places, _placeNodes);
+            _simulation.VisitChance = _settings.VisitChance;
+            RefreshZones();
             _pool = new PedestrianBodyPool(_settings.Characters, transform);
             _world.Clock.TimeJumped += OnTimeJumped;
+            _world.Clock.HourChanged += OnHourChanged;
             _fillNow = true;
         }
 
         private void OnDestroy()
         {
-            if (_simulation != null)
-                _world.Clock.TimeJumped -= OnTimeJumped;
+            if (_simulation == null)
+                return;
+            _world.Clock.TimeJumped -= OnTimeJumped;
+            _world.Clock.HourChanged -= OnHourChanged;
         }
 
         private void Update()
@@ -65,10 +75,15 @@ namespace OneCity.Npc
             for (int i = 0; i < obstacles.Count; i++)
                 _simulation.AddObstacle(obstacles[i].transform.position, obstacles[i].Radius);
 
+            _simulation.Hour = _world.Clock.Hour;
             _simulation.Step(Time.deltaTime);
 
             for (int i = 0; i < _bodies.Count; i++)
-                _bodies[i].Show(_simulation[i]);
+            {
+                ref readonly Pedestrian person = ref _simulation[i];
+                bool isUsing = person.Activity == PedestrianActivity.UsingPlace;
+                _bodies[i].Show(person, isUsing ? _simulation.GetPlaceType(person.Place) : null);
+            }
         }
 
         private string FindProblem()
@@ -80,13 +95,72 @@ namespace OneCity.Npc
             if (_settings == null)
                 return "no Pedestrian Settings are assigned. Create them from Assets > Create > OneCity.";
 
-            _graph = _network.BuildGraph();
             if (_network.LinkCount == 0)
                 return $"'{_network.name}' has no paths. Add an Auto Footpath to it and press Generate, or draw paths in the Scene view.";
+
+            _graph = BuildGraphWithPlaces();
             return null;
         }
 
-        private void OnTimeJumped() => _fillNow = true;
+        /// <summary>Call this after adding, moving or changing Crowd Zones while the game runs.</summary>
+        public void RefreshZones()
+        {
+            _zones = FindObjectsByType<CrowdZone>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            ApplyZones();
+        }
+
+        private PathGraph BuildGraphWithPlaces()
+        {
+            var fronts = new List<Vector3>();
+            foreach (Place place in FindObjectsByType<Place>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (!place.enabled)
+                    continue;
+                if (place.Type == null)
+                {
+                    Debug.LogWarning($"[OneCity] '{place.name}' has no Place Type, so nobody will use it. Assign one in its Inspector.", place);
+                    continue;
+                }
+                _places.Add(place);
+                fronts.Add(place.transform.position);
+            }
+
+            PathGraph graph = _network.BuildGraph(fronts, MaxPlaceDistance, out _placeNodes);
+            var nodes = new List<int>(_placeNodes);
+            for (int i = _places.Count - 1; i >= 0; i--)
+            {
+                if (nodes[i] >= 0)
+                    continue;
+                Debug.LogWarning($"[OneCity] '{_places[i].name}' is more than {MaxPlaceDistance} m from a footpath, so nobody will use it.", _places[i]);
+                _places.RemoveAt(i);
+                nodes.RemoveAt(i);
+            }
+            _placeNodes = nodes.ToArray();
+            return graph;
+        }
+
+        private void ApplyZones()
+        {
+            float hour = _world.Clock.Hour;
+            for (int node = 0; node < _graph.NodeCount; node++)
+            {
+                float crowd = 1f;
+                foreach (CrowdZone zone in _zones)
+                {
+                    if (zone != null && zone.IsActive(hour) && zone.Contains(_graph.GetPosition(node)))
+                        crowd *= zone.Crowd;
+                }
+                _simulation.SetCrowd(node, crowd);
+            }
+        }
+
+        private void OnHourChanged(int hour) => ApplyZones();
+
+        private void OnTimeJumped()
+        {
+            _fillNow = true;
+            ApplyZones();
+        }
 
         private void MatchPopulation()
         {
@@ -107,7 +181,7 @@ namespace OneCity.Npc
                 for (int i = 0; i < Count; i++)
                     _simulation.CancelLeave(i);
                 for (int tries = (target - Count) * 4; Count < target && tries > 0; tries--)
-                    Add(Random.Range(0, _graph.NodeCount), true);
+                    Add(_simulation.PickNode(), true);
                 return;
             }
 
@@ -130,7 +204,7 @@ namespace OneCity.Npc
         {
             for (int i = 0; i < SpawnAttempts; i++)
             {
-                int node = Random.Range(0, _graph.NodeCount);
+                int node = _simulation.PickNode();
                 if (IsHidden(_graph.GetPosition(node)) && Add(node, false))
                     return;
             }

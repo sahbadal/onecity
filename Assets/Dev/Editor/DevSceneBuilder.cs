@@ -122,6 +122,62 @@ namespace OneCity.Dev.Editor
             if (!TryStartScene("03_AutoFootpath", new Vector3(0f, 85f, -95f), 45f, out Scene scene, out string path))
                 return;
 
+            CreateWarpedCity(new WarpedCity());
+
+            // The paths are left empty on purpose: pressing Generate is what this scene is for.
+            var network = new GameObject("Path Network").AddComponent<PathNetwork>();
+            network.gameObject.AddComponent<AutoFootpath>();
+
+            new GameObject("Hud").AddComponent<CityHud>();
+            PedestrianSystemCreator.Create(network, SettingsFolder);
+            CityWorldCreator.Create(SettingsFolder);
+            Selection.activeGameObject = network.gameObject;
+            EditorSceneManager.SaveScene(scene, path);
+        }
+
+        [MenuItem("Tools/OneCity Dev/Build Scene 04 - Places")]
+        private static void BuildPlacesScene()
+        {
+            if (!TryStartScene("04_Places", new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
+                return;
+
+            var city = new WarpedCity();
+            Transform root = CreateWarpedCity(city);
+            var propMaterials = new Dictionary<string, Material>
+            {
+                ["Food Stall"] = GetMaterial("Stall", new Color(0.95f, 0.6f, 0.1f)),
+                ["Shop Window"] = GetMaterial("Shop", new Color(0.3f, 0.6f, 0.9f)),
+                ["Bus Stop"] = GetMaterial("BusStop", new Color(0.9f, 0.85f, 0.2f)),
+                ["Bench"] = GetMaterial("Bench", new Color(0.45f, 0.28f, 0.15f))
+            };
+            foreach (WarpedCity.Prop prop in city.Props)
+            {
+                AddBox(root, prop.Name, propMaterials[prop.Name], prop.Position, prop.Size);
+                root.GetChild(root.childCount - 1).rotation = prop.Rotation;
+            }
+
+            var network = new GameObject("Path Network").AddComponent<PathNetwork>();
+            AutoFootpathEditor.Generate(network.gameObject.AddComponent<AutoFootpath>());
+
+            PedestrianSystem pedestrians = PedestrianSystemCreator.Create(network, SettingsFolder);
+            Debug.Log($"[OneCity] {PedestrianSystemEditor.FindPlaces(pedestrians)}");
+
+            var market = new GameObject("Crowd Zone - Evening market").AddComponent<CrowdZone>();
+            market.transform.position = city.MarketCentre;
+            market.Size = new Vector3(46f, 12f, 46f);
+            var zone = new SerializedObject(market);
+            zone.FindProperty("_crowd").floatValue = 6f;
+            zone.FindProperty("_startHour").floatValue = 17f;
+            zone.FindProperty("_endHour").floatValue = 22f;
+            zone.ApplyModifiedPropertiesWithoutUndo();
+
+            new GameObject("Hud").AddComponent<CityHud>();
+            Selection.activeGameObject = CityWorldCreator.Create(SettingsFolder).gameObject;
+            EditorSceneManager.SaveScene(scene, path);
+        }
+
+        private static Transform CreateWarpedCity(WarpedCity source)
+        {
             var materials = new Dictionary<string, Material>
             {
                 [WarpedCity.Road] = GetMaterial("Road", new Color(0.18f, 0.18f, 0.2f)),
@@ -132,7 +188,7 @@ namespace OneCity.Dev.Editor
             };
 
             Transform city = new GameObject("City").transform;
-            foreach (WarpedCity.Part part in new WarpedCity().Parts)
+            foreach (WarpedCity.Part part in source.Parts)
             {
                 var mesh = new Mesh { name = part.Kind };
                 mesh.SetVertices(part.Vertices);
@@ -145,16 +201,7 @@ namespace OneCity.Dev.Editor
                 piece.GetComponent<MeshFilter>().sharedMesh = mesh;
                 piece.GetComponent<MeshRenderer>().sharedMaterial = materials[part.Kind];
             }
-
-            // The paths are left empty on purpose: pressing Generate is what this scene is for.
-            var network = new GameObject("Path Network").AddComponent<PathNetwork>();
-            network.gameObject.AddComponent<AutoFootpath>();
-
-            new GameObject("Hud").AddComponent<CityHud>();
-            PedestrianSystemCreator.Create(network, SettingsFolder);
-            CityWorldCreator.Create(SettingsFolder);
-            Selection.activeGameObject = network.gameObject;
-            EditorSceneManager.SaveScene(scene, path);
+            return city;
         }
 
         private static bool TryStartScene(string sceneName, Vector3 cameraPosition, float cameraPitch, out Scene scene, out string path)

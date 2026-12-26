@@ -179,17 +179,67 @@ namespace OneCity.Core
             _removedLinks.Clear();
         }
 
-        public PathGraph BuildGraph()
+        public PathGraph BuildGraph() => BuildGraph(Array.Empty<Vector3>(), 0f, out _);
+
+        /// <summary>Also adds a node on the nearest footpath for every stop. A stop too far from any footpath gets -1.</summary>
+        public PathGraph BuildGraph(IReadOnlyList<Vector3> stops, float maxDistance, out int[] stopNodes)
         {
-            var positions = new Vector3[_nodes.Count];
-            var entrances = new bool[_nodes.Count];
-            for (int i = 0; i < positions.Length; i++)
+            var positions = new List<Vector3>(_nodes.Count + stops.Count);
+            var entrances = new List<bool>(_nodes.Count + stops.Count);
+            for (int i = 0; i < _nodes.Count; i++)
             {
-                positions[i] = GetPosition(i);
-                entrances[i] = _nodes[i].IsEntrance;
+                positions.Add(GetPosition(i));
+                entrances.Add(_nodes[i].IsEntrance);
             }
 
-            return new PathGraph(positions, entrances, _links);
+            var links = new List<Link>(_links);
+            stopNodes = new int[stops.Count];
+            for (int i = 0; i < stops.Count; i++)
+            {
+                stopNodes[i] = AddStop(stops[i], maxDistance, positions, links);
+                if (positions.Count > entrances.Count)
+                    entrances.Add(false);
+            }
+
+            return new PathGraph(positions.ToArray(), entrances.ToArray(), links);
+        }
+
+        private static int AddStop(Vector3 stop, float maxDistance, List<Vector3> positions, List<Link> links)
+        {
+            int nearest = -1;
+            Vector3 point = default;
+            float best = maxDistance;
+            for (int i = 0; i < links.Count; i++)
+            {
+                if (links[i].IsCrossing)
+                    continue;
+                Vector3 a = positions[links[i].A];
+                Vector3 along = positions[links[i].B] - a;
+                float length = along.sqrMagnitude;
+                Vector3 candidate = a + along * (length > 0f ? Mathf.Clamp01(Vector3.Dot(stop - a, along) / length) : 0f);
+                float distance = Vector3.Distance(candidate, stop);
+                if (distance >= best)
+                    continue;
+                best = distance;
+                nearest = i;
+                point = candidate;
+            }
+
+            if (nearest < 0)
+                return -1;
+
+            const float reuseDistance = 0.5f;
+            Link link = links[nearest];
+            if (Vector3.Distance(positions[link.A], point) < reuseDistance)
+                return link.A;
+            if (Vector3.Distance(positions[link.B], point) < reuseDistance)
+                return link.B;
+
+            positions.Add(point);
+            int added = positions.Count - 1;
+            links[nearest] = new Link { A = link.A, B = added, Width = link.Width };
+            links.Add(new Link { A = added, B = link.B, Width = link.Width });
+            return added;
         }
 
         private static bool IsSamePlace(Vector3 a, Vector3 b) => (a - b).sqrMagnitude < SamePlace * SamePlace;

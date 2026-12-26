@@ -18,5 +18,11 @@ MonoBehaviour:
   _minSpeed: 1
   _maxSpeed: 1.6
   _bodyRadius: 0.25
+  _visitChance: 0.5
+  _placeTypes:
+  - {fileID: 11400000, guid: 7f3ea27614e0bf04c95c004222da8f90, type: 2}
+  - {fileID: 11400000, guid: f82c177709a51684d82d008e18b76b38, type: 2}
+  - {fileID: 11400000, guid: 29798d466e33d4144a8ab92955279dee, type: 2}
+  - {fileID: 11400000, guid: 7aed373ab913fe84a8a59c41738654b0, type: 2}
   _changesPerSecond: 5
   _hiddenDistance: 200

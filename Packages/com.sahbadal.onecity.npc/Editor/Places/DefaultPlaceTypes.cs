@@ -1,0 +1,51 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace OneCity.Npc.Editor
+{
+    internal static class DefaultPlaceTypes
+    {
+        public static List<PlaceType> LoadOrCreate(string folder)
+        {
+            var types = new List<PlaceType>
+            {
+                Get(folder, "Bench", "bench, seat", 20f, 60f, true, "Sit", 3, -0.15f, 0, 0f, 0f, 1f),
+                Get(folder, "Stall", "stall, kiosk, vendor", 5f, 12f, false, "Buy", 1, 0.6f, 5, 8f, 22f, 2f),
+                Get(folder, "Shop", "shop, store, cafe, restaurant", 8f, 20f, false, "Look", 2, 0.6f, 3, 9f, 21f, 1.5f),
+                Get(folder, "BusStop", "busstop, bus stop, bus_stop, bus shelter", 15f, 50f, false, "Wait", 4, 0.6f, 0, 6f, 23f, 1f)
+            };
+            AssetDatabase.SaveAssets();
+            return types;
+        }
+
+        private static PlaceType Get(string folder, string typeName, string objectNames, float minSeconds, float maxSeconds, bool isSeat,
+            string animation, int maxSpots, float distance, int queue, float open, float close, float popularity)
+        {
+            string path = $"{folder}/Place_{typeName}.asset";
+            var type = AssetDatabase.LoadAssetAtPath<PlaceType>(path);
+            if (type != null)
+                return type;
+
+            Directory.CreateDirectory(folder);
+            AssetDatabase.Refresh();
+            type = ScriptableObject.CreateInstance<PlaceType>();
+            var data = new SerializedObject(type);
+            data.FindProperty("_objectNames").stringValue = objectNames;
+            data.FindProperty("_minSeconds").floatValue = minSeconds;
+            data.FindProperty("_maxSeconds").floatValue = maxSeconds;
+            data.FindProperty("_isSeat").boolValue = isSeat;
+            data.FindProperty("_animation").stringValue = animation;
+            data.FindProperty("_maxSpots").intValue = maxSpots;
+            data.FindProperty("_distance").floatValue = distance;
+            data.FindProperty("_queueLength").intValue = queue;
+            data.FindProperty("_openHour").floatValue = open;
+            data.FindProperty("_closeHour").floatValue = close;
+            data.FindProperty("_popularity").floatValue = popularity;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.CreateAsset(type, path);
+            return type;
+        }
+    }
+}

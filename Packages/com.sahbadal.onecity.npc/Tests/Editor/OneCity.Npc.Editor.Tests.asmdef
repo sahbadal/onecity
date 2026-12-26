@@ -4,6 +4,7 @@
   "references": [
     "OneCity.Core",
     "OneCity.Npc",
+    "OneCity.Npc.Editor",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

@@ -1,0 +1,57 @@
+using UnityEngine;
+
+namespace OneCity.Npc
+{
+    /// <summary>What people can do at a kind of place, such as a bench or a food stall.</summary>
+    [CreateAssetMenu(menuName = "OneCity/Place Type", fileName = "PlaceType")]
+    public sealed class PlaceType : ScriptableObject
+    {
+        [Tooltip("Words in object names that mark this kind of place, separated by commas. Used by Find Places.")]
+        [SerializeField] private string _objectNames = "";
+
+        [Header("Using it")]
+        [SerializeField, Min(0f)] private float _minSeconds = 5f;
+        [SerializeField, Min(0f)] private float _maxSeconds = 15f;
+
+        [Tooltip("On: people sit and look outwards. Off: people stand and look at the place.")]
+        [SerializeField] private bool _isSeat;
+
+        [Tooltip("Animator bool that is on while someone uses the place, for example Sit or Buy.")]
+        [SerializeField] private string _animation = "";
+
+        [Header("Room")]
+        [Tooltip("Most people that can use one place at the same time.")]
+        [SerializeField, Min(1)] private int _maxSpots = 1;
+        [SerializeField, Min(0.3f)] private float _spotSpacing = 0.65f;
+
+        [Tooltip("How far people stand from the front of the place. Less than 0 is inside it, as on a bench.")]
+        [SerializeField] private float _distance = 0.5f;
+        [SerializeField, Range(0, 12)] private int _queueLength;
+
+        [Header("When and how often")]
+        [Tooltip("Same open and close hour = always open.")]
+        [SerializeField, Range(0f, 24f)] private float _openHour;
+        [SerializeField, Range(0f, 24f)] private float _closeHour;
+        [SerializeField, Min(0f)] private float _popularity = 1f;
+
+        public string ObjectNames => _objectNames;
+        public float MinSeconds => Mathf.Min(_minSeconds, _maxSeconds);
+        public float MaxSeconds => Mathf.Max(_minSeconds, _maxSeconds);
+        public bool IsSeat => _isSeat;
+        public string Animation => _animation;
+        public int MaxSpots => _maxSpots;
+        public float SpotSpacing => _spotSpacing;
+        public float Distance => _distance;
+        public int QueueLength => _queueLength;
+        public float Popularity => _popularity;
+
+        public bool IsOpen(float hour)
+        {
+            if (Mathf.Approximately(_openHour, _closeHour))
+                return true;
+            return _openHour < _closeHour
+                ? hour >= _openHour && hour < _closeHour
+                : hour >= _openHour || hour < _closeHour;
+        }
+    }
+}

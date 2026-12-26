@@ -1,0 +1,71 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace OneCity.Npc
+{
+    // Who is using, waiting at, or on the way to one place while the game runs.
+    internal sealed class PlaceVisits
+    {
+        private const int Free = 0;
+
+        private readonly Vector3[] _spots;
+        private readonly Vector3[] _queueSpots;
+        private readonly int[] _users;
+        private readonly List<int> _queue = new List<int>();
+        private int _expected;
+
+        public PlaceVisits(Place place, int node)
+        {
+            Type = place.Type;
+            Node = node;
+            SpotForward = place.GetSpotForward();
+            QueueForward = place.GetQueueForward();
+
+            _users = new int[place.Spots];
+            _spots = new Vector3[place.Spots];
+            for (int i = 0; i < _spots.Length; i++)
+                _spots[i] = place.GetSpot(i);
+
+            _queueSpots = new Vector3[Mathf.Max(1, place.Type.QueueLength)];
+            for (int i = 0; i < _queueSpots.Length; i++)
+                _queueSpots[i] = place.GetQueueSpot(i);
+        }
+
+        public PlaceType Type { get; }
+        public int Node { get; }
+        public Vector3 SpotForward { get; }
+        public Vector3 QueueForward { get; }
+        public bool HasRoom => _expected < _spots.Length + Type.QueueLength;
+
+        public Vector3 GetSpot(int index) => _spots[index];
+        public Vector3 GetQueueSpot(int position) => _queueSpots[Mathf.Clamp(position, 0, _queueSpots.Length - 1)];
+
+        public void Expect() => _expected++;
+        public void Arrive(int person) => _queue.Add(person);
+        public int GetQueuePosition(int person) => _queue.IndexOf(person);
+
+        public bool TryTakeSpot(int person, out int spot)
+        {
+            spot = -1;
+            if (_queue.Count == 0 || _queue[0] != person)
+                return false;
+
+            spot = System.Array.IndexOf(_users, Free);
+            if (spot < 0)
+                return false;
+
+            _users[spot] = person;
+            _queue.RemoveAt(0);
+            return true;
+        }
+
+        public void Forget(int person)
+        {
+            _expected--;
+            _queue.Remove(person);
+            int spot = System.Array.IndexOf(_users, person);
+            if (spot >= 0)
+                _users[spot] = Free;
+        }
+    }
+}

@@ -15,6 +15,7 @@ namespace OneCity.Dev.Editor
         private const float RoadWidth = 8f;
         private const float KerbHeight = 0.15f;
         private const int BlockCells = 12;
+        private const int MarketBlock = 5;
 
         private static readonly float[] s_columns = { 24f, 34f, 20f, 28f };
         private static readonly float[] s_rows = { 22f, 32f, 26f };
@@ -26,8 +27,30 @@ namespace OneCity.Dev.Editor
             public readonly List<int> Triangles = new List<int>();
         }
 
+        public readonly struct Prop
+        {
+            public readonly string Name;
+            public readonly Vector3 Position;
+            public readonly Quaternion Rotation;
+            public readonly Vector3 Size;
+
+            public Prop(string name, Vector3 position, Quaternion rotation, Vector3 size)
+            {
+                Name = name;
+                Position = position;
+                Rotation = rotation;
+                Size = size;
+            }
+        }
+
         public readonly List<Part> Parts = new List<Part>();
+        public readonly List<Prop> Props = new List<Prop>();
+
+        /// <summary>The middle of the block with the food stalls.</summary>
+        public Vector3 MarketCentre { get; private set; }
+
         private readonly System.Random _random = new System.Random(4);
+        private int _blockNumber;
 
         public WarpedCity()
         {
@@ -72,6 +95,33 @@ namespace OneCity.Dev.Editor
             float footpath = Mathf.Lerp(2.5f, 4.5f, (float)_random.NextDouble());
             float height = Mathf.Lerp(5f, 14f, (float)_random.NextDouble());
             AddBox(Building, block.x + footpath, block.y + footpath, block.width - footpath * 2f, block.height - footpath * 2f, height, 8);
+
+            // Along the front wall: food stalls at the market, a shop window elsewhere.
+            float wall = block.y + footpath;
+            float middle = block.x + block.width * 0.5f;
+            if (_blockNumber == MarketBlock)
+            {
+                MarketCentre = Warp(middle, block.y + block.height * 0.5f, 0f);
+                for (int i = -1; i <= 1; i++)
+                    AddProp("Food Stall", middle + i * 6f, wall - 0.3f, new Vector3(1.8f, 1.2f, 0.6f));
+            }
+            else
+            {
+                AddProp("Shop Window", middle, wall, new Vector3(4f, 2.4f, 0.2f));
+            }
+
+            if (_blockNumber % 3 == 1)
+                AddProp("Bus Stop", block.x + block.width * 0.3f, block.y + 0.5f, new Vector3(0.3f, 2.5f, 0.1f));
+            _blockNumber++;
+        }
+
+        private void AddProp(string name, float x, float z, Vector3 size)
+        {
+            Vector3 ground = Warp(x, z, KerbHeight);
+            Vector3 along = Warp(x + 0.5f, z, KerbHeight) - Warp(x - 0.5f, z, KerbHeight);
+            along.y = 0f;
+            Quaternion rotation = Quaternion.LookRotation(Vector3.Cross(along, Vector3.up));
+            Props.Add(new Prop(name, ground + Vector3.up * (size.y * 0.5f), rotation, size));
         }
 
         private void AddPark(Rect block)
@@ -80,6 +130,11 @@ namespace OneCity.Dev.Editor
             AddSheet(Footpath, block, BlockCells * 2, KerbHeight, ring);
             var lawn = new Rect(block.x + ring, block.y + ring, block.width - ring * 2f, block.height - ring * 2f);
             AddSheet(Grass, lawn, BlockCells, KerbHeight, 0f);
+            for (float x = lawn.x + 3f; x < lawn.x + lawn.width - 2f; x += 5f)
+            {
+                AddProp("Bench", x, lawn.y + 0.4f, new Vector3(1.8f, 0.45f, 0.5f));
+                AddProp("Bench", x, lawn.y + lawn.height - 0.4f, new Vector3(1.8f, 0.45f, 0.5f));
+            }
         }
 
         private void AddLamps(Rect block)

@@ -20,6 +20,9 @@ namespace OneCity.Npc
         private const float SqueezeAfter = 1.5f;
         private const float SqueezeSpeed = 0.35f;
         private const float TurnBackAfter = 5f;
+        private const float ArriveDistance = 0.05f;
+        private const float GiveWaySeconds = 4f;
+        private const int PickAttempts = 16;
 
         private readonly PathGraph _graph;
         private readonly System.Random _random;
@@ -32,6 +35,10 @@ namespace OneCity.Npc
         private readonly float _minSpeed;
         private readonly float _maxSpeed;
 
+        private readonly float[] _nodeCrowd;
+        private float _highestCrowd = 1f;
+        private PlaceVisits[] _places = Array.Empty<PlaceVisits>();
+        private int _lastId;
         private Pedestrian[] _people = new Pedestrian[64];
 
         public PedestrianSimulation(PathGraph graph, WalkingSide side, float minSpeed, float maxSpeed, float bodyRadius, int seed)
@@ -42,12 +49,53 @@ namespace OneCity.Npc
             _maxSpeed = maxSpeed;
             _radius = bodyRadius;
             _random = new System.Random(seed);
+            _nodeCrowd = new float[graph.NodeCount];
+            Array.Fill(_nodeCrowd, 1f);
         }
 
         public int Count { get; private set; }
         public int LeavingCount { get; private set; }
 
+        /// <summary>City time from 0 to 24. Places use it for their opening hours.</summary>
+        public float Hour { get; set; } = 12f;
+
+        /// <summary>How often a person's next trip is to a place instead of just somewhere else, from 0 to 1.</summary>
+        public float VisitChance { get; set; }
+
         public ref readonly Pedestrian this[int index] => ref _people[index];
+
+        /// <param name="nodes">The graph node in front of each place.</param>
+        public void SetPlaces(IReadOnlyList<Place> places, IReadOnlyList<int> nodes)
+        {
+            for (int i = 0; i < Count; i++)
+                CancelVisit(ref _people[i]);
+
+            _places = new PlaceVisits[places.Count];
+            for (int i = 0; i < _places.Length; i++)
+                _places[i] = new PlaceVisits(places[i], nodes[i]);
+        }
+
+        public PlaceType GetPlaceType(int place) => _places[place].Type;
+
+        /// <summary>Makes a node more or less popular. 1 is normal, 0 means nobody chooses it.</summary>
+        public void SetCrowd(int node, float crowd)
+        {
+            _nodeCrowd[node] = crowd;
+            _highestCrowd = Mathf.Max(_highestCrowd, crowd);
+        }
+
+        /// <summary>A random node, chosen more often where the crowd is set higher.</summary>
+        public int PickNode()
+        {
+            int node = 0;
+            for (int attempt = 0; attempt < PickAttempts; attempt++)
+            {
+                node = _random.Next(_graph.NodeCount);
+                if (_random.NextDouble() * _highestCrowd < _nodeCrowd[node])
+                    break;
+            }
+            return node;
+        }
 
         /// <summary>Lamp posts, trees and other things that never move.</summary>
         public void SetFixedObstacles(PathNetwork network)
@@ -75,6 +123,7 @@ namespace OneCity.Npc
         {
             if (_people[index].IsLeaving)
                 LeavingCount--;
+            ForgetPlace(ref _people[index]);
 
             Count--;
             // Swap instead of clear so the route list is reused.
@@ -90,7 +139,8 @@ namespace OneCity.Npc
 
             person.IsLeaving = true;
             LeavingCount++;
-            PlanFrom(ref person, person.To);
+            if (!CancelVisit(ref person))
+                PlanFrom(ref person, person.To);
         }
 
         public void CancelLeave(int index)
@@ -138,6 +188,8 @@ namespace OneCity.Npc
 
             person = new Pedestrian
             {
+                Id = ++_lastId,
+                Place = -1,
                 Route = route,
                 From = node,
                 To = to,
@@ -159,6 +211,11 @@ namespace OneCity.Npc
             ref Pedestrian person = ref _people[index];
             if (person.HasLeft)
                 return;
+            if (person.Activity != PedestrianActivity.Walking)
+            {
+                Visit(index, dt);
+                return;
+            }
 
             Vector3 a = _graph.GetPosition(person.From);
             Vector3 b = _graph.GetPosition(person.To);
@@ -319,19 +376,165 @@ namespace OneCity.Npc
             if (person.RouteIndex >= person.Route.Count)
             {
                 if (person.IsLeaving)
-                {
                     person.HasLeft = true;
-                    return;
-                }
-                PlanFrom(ref person, node);
-                person.RouteIndex = 1;
-                if (person.Route.Count < 2)
-                    return;
+                else if (person.Place >= 0)
+                    StartVisit(ref person);
+                else
+                    ContinueFrom(ref person, node);
+                return;
             }
 
             person.From = node;
             person.To = person.Route[person.RouteIndex];
             KeepLateral(ref person);
+        }
+
+        private void ContinueFrom(ref Pedestrian person, int node)
+        {
+            PlanFrom(ref person, node);
+            if (person.Route.Count < 2)
+            {
+                person.HasLeft = person.IsLeaving;
+                return;
+            }
+
+            person.RouteIndex = 1;
+            person.From = node;
+            person.To = person.Route[1];
+            KeepLateral(ref person);
+        }
+
+        private void StartVisit(ref Pedestrian person)
+        {
+            PlaceVisits place = _places[person.Place];
+            if (!place.Type.IsOpen(Hour))
+            {
+                ContinueFrom(ref person, place.Node);
+                return;
+            }
+
+            person.Activity = PedestrianActivity.Waiting;
+            person.Timer = 0f;
+            place.Arrive(person.Id);
+        }
+
+        private void Visit(int index, float dt)
+        {
+            ref Pedestrian person = ref _people[index];
+            PlaceVisits place = _places[person.Place];
+            person.Timer += dt;
+
+            switch (person.Activity)
+            {
+                case PedestrianActivity.Waiting:
+                    if (!place.Type.IsOpen(Hour))
+                    {
+                        CancelVisit(ref person);
+                    }
+                    else if (place.TryTakeSpot(person.Id, out int spot))
+                    {
+                        person.Spot = spot;
+                        person.Timer = 0f;
+                        person.Activity = PedestrianActivity.GoingToSpot;
+                    }
+                    else
+                    {
+                        MoveTo(index, place.GetQueueSpot(place.GetQueuePosition(person.Id)), place.QueueForward, dt);
+                    }
+                    break;
+
+                case PedestrianActivity.GoingToSpot:
+                    if (!MoveTo(index, place.GetSpot(person.Spot), place.SpotForward, dt))
+                        break;
+                    person.Timer = -Mathf.Lerp(place.Type.MinSeconds, place.Type.MaxSeconds, (float)_random.NextDouble());
+                    person.Activity = PedestrianActivity.UsingPlace;
+                    break;
+
+                case PedestrianActivity.UsingPlace:
+                    person.Speed = 0f;
+                    person.Forward = Turn(person.Forward, place.SpotForward, TurnDegreesPerSecond * dt);
+                    if (person.Timer >= 0f)
+                        CancelVisit(ref person);
+                    break;
+            }
+        }
+
+        // Walks straight to a point near the footpath. Returns true once there.
+        private bool MoveTo(int index, Vector3 target, Vector3 facing, float dt)
+        {
+            ref Pedestrian person = ref _people[index];
+            Vector3 toTarget = Flat(target - person.Position);
+            float distance = toTarget.magnitude;
+            if (distance <= ArriveDistance)
+            {
+                person.Position = target;
+                person.Speed = 0f;
+                person.Forward = Turn(person.Forward, facing, TurnDegreesPerSecond * dt);
+                return true;
+            }
+
+            Vector3 direction = toTarget / distance;
+            float wantedSpeed = Mathf.Min(person.PreferredSpeed, 0.2f + distance * 2f);
+            person.Speed = Mathf.MoveTowards(person.Speed, wantedSpeed, Acceleration * dt);
+            person.Forward = Turn(person.Forward, distance > 0.3f ? direction : facing, TurnDegreesPerSecond * dt);
+
+            Vector3 position = person.Position + direction * Mathf.Min(distance, person.Speed * dt);
+            // Close to the target, or after a while, people squeeze past instead of being pushed around for ever.
+            if (distance > 0.6f && person.Timer < GiveWaySeconds)
+                position += Vector3.ClampMagnitude(FindPush(index), MaxPushSpeed * 0.5f * dt);
+            position.y = Mathf.Lerp(person.Position.y, target.y, Mathf.Min(1f, person.Speed * dt / distance));
+            person.Position = position;
+            return false;
+        }
+
+        private Vector3 FindPush(int index)
+        {
+            Vector3 position = _people[index].Position;
+            Vector3 push = Vector3.zero;
+            float touch = _radius * 2f;
+            int cellX = _grid.ToCell(position.x);
+            int cellZ = _grid.ToCell(position.z);
+            for (int x = cellX - 1; x <= cellX + 1; x++)
+            {
+                for (int z = cellZ - 1; z <= cellZ + 1; z++)
+                {
+                    for (int other = _grid.First(x, z); other >= 0; other = _grid.Next(other))
+                    {
+                        if (other == index || !_grid.IsInCell(other, x, z))
+                            continue;
+                        Vector3 away = Flat(position - _people[other].Position);
+                        float distance = away.magnitude;
+                        if (distance < touch && distance > 0.001f)
+                            push += away / distance * (touch - distance);
+                    }
+                }
+            }
+            return push;
+        }
+
+        // Returns false if the person was not at a place.
+        private bool CancelVisit(ref Pedestrian person)
+        {
+            if (person.Activity == PedestrianActivity.Walking)
+            {
+                ForgetPlace(ref person);
+                return false;
+            }
+
+            int node = _places[person.Place].Node;
+            ForgetPlace(ref person);
+            person.Activity = PedestrianActivity.Walking;
+            person.BlockedTime = 0f;
+            ContinueFrom(ref person, node);
+            return true;
+        }
+
+        private void ForgetPlace(ref Pedestrian person)
+        {
+            if (person.Place < 0)
+                return;
+            _places[person.Place].Forget(person.Id);
+            person.Place = -1;
         }
 
         private void TurnBack(ref Pedestrian person)
@@ -353,15 +556,49 @@ namespace OneCity.Npc
 
         private void PlanFrom(ref Pedestrian person, int node)
         {
+            ForgetPlace(ref person);
             person.RouteIndex = 0;
-            _graph.TryFindRoute(node, person.IsLeaving ? PickExit(node) : PickDestination(node), person.Route);
+            int goal = person.IsLeaving ? PickExit(node)
+                : TryPickPlace(ref person, node) ? _places[person.Place].Node
+                : PickDestination(node);
+            _graph.TryFindRoute(node, goal, person.Route);
+        }
+
+        private bool TryPickPlace(ref Pedestrian person, int node)
+        {
+            if (_places.Length == 0 || _random.NextDouble() >= VisitChance)
+                return false;
+
+            // Compares a few random places and takes the one that is popular and not too far away.
+            int best = -1;
+            float bestScore = 0f;
+            for (int attempt = 0; attempt < PickAttempts / 2; attempt++)
+            {
+                int candidate = _random.Next(_places.Length);
+                PlaceVisits place = _places[candidate];
+                if (place.Node == node || !place.HasRoom || !place.Type.IsOpen(Hour) || !_graph.AreConnected(node, place.Node))
+                    continue;
+
+                float distance = Vector3.Distance(_graph.GetPosition(node), _graph.GetPosition(place.Node));
+                float score = place.Type.Popularity * _nodeCrowd[place.Node] * (float)_random.NextDouble() / (20f + distance);
+                if (score <= bestScore)
+                    continue;
+                bestScore = score;
+                best = candidate;
+            }
+
+            if (best < 0)
+                return false;
+            person.Place = best;
+            _places[best].Expect();
+            return true;
         }
 
         private int PickDestination(int node)
         {
-            for (int attempt = 0; attempt < 16; attempt++)
+            for (int attempt = 0; attempt < PickAttempts; attempt++)
             {
-                int candidate = _random.Next(_graph.NodeCount);
+                int candidate = PickNode();
                 if (candidate != node && _graph.AreConnected(node, candidate))
                     return candidate;
             }

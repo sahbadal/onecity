@@ -24,6 +24,13 @@ namespace OneCity.Npc
         [SerializeField, Min(0.1f)] private float _maxSpeed = 1.6f;
         [SerializeField, Range(0.1f, 1f)] private float _bodyRadius = 0.25f;
 
+        [Header("Places")]
+        [Tooltip("How often a trip is to a bench, shop or other place. 0 = never, 1 = always.")]
+        [SerializeField, Range(0f, 1f)] private float _visitChance = 0.5f;
+
+        [Tooltip("Kinds of place that Find Places looks for.")]
+        [SerializeField] private List<PlaceType> _placeTypes = new List<PlaceType>();
+
         [Header("Arriving and leaving")]
         [SerializeField, Min(0.1f)] private float _changesPerSecond = 5f;
 
@@ -36,6 +43,8 @@ namespace OneCity.Npc
         public float MinSpeed => Mathf.Min(_minSpeed, _maxSpeed);
         public float MaxSpeed => Mathf.Max(_minSpeed, _maxSpeed);
         public float BodyRadius => _bodyRadius;
+        public float VisitChance => _visitChance;
+        public List<PlaceType> PlaceTypes => _placeTypes;
         public float ChangesPerSecond => _changesPerSecond;
         public float HiddenDistance => _hiddenDistance;
     }
