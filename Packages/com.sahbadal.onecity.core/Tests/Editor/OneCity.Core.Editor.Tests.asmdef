@@ -3,6 +3,7 @@
   "rootNamespace": "OneCity.Core.Tests",
   "references": [
     "OneCity.Core",
+    "OneCity.Core.Editor",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

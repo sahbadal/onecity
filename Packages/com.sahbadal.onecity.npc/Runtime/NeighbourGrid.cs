@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace OneCity.Npc
 {
-    // Sorts people into square cells so each one only checks those nearby, not the whole crowd.
+    // Sorts positions into square cells so each person only checks what is nearby, not the whole city.
     internal sealed class NeighbourGrid
     {
         private readonly float _cellSize;
@@ -11,7 +11,11 @@ namespace OneCity.Npc
         private int[] _cellX = new int[64];
         private int[] _cellZ = new int[64];
 
-        public NeighbourGrid(float cellSize) => _cellSize = cellSize;
+        public NeighbourGrid(float cellSize)
+        {
+            _cellSize = cellSize;
+            Clear(0);
+        }
 
         public int ToCell(float value) => Mathf.FloorToInt(value / _cellSize);
         public int First(int x, int z) => _first[Bucket(x, z)];
@@ -20,7 +24,7 @@ namespace OneCity.Npc
         // Different cells can share a bucket, so callers must check this.
         public bool IsInCell(int index, int x, int z) => _cellX[index] == x && _cellZ[index] == z;
 
-        public void Rebuild(Pedestrian[] people, int count)
+        public void Clear(int count)
         {
             if (_next.Length < count)
             {
@@ -33,17 +37,17 @@ namespace OneCity.Npc
 
             for (int i = 0; i < _first.Length; i++)
                 _first[i] = -1;
+        }
 
-            for (int i = 0; i < count; i++)
-            {
-                int x = ToCell(people[i].Position.x);
-                int z = ToCell(people[i].Position.z);
-                int bucket = Bucket(x, z);
-                _cellX[i] = x;
-                _cellZ[i] = z;
-                _next[i] = _first[bucket];
-                _first[bucket] = i;
-            }
+        public void Add(int index, Vector3 position)
+        {
+            int x = ToCell(position.x);
+            int z = ToCell(position.z);
+            int bucket = Bucket(x, z);
+            _cellX[index] = x;
+            _cellZ[index] = z;
+            _next[index] = _first[bucket];
+            _first[bucket] = index;
         }
 
         private int Bucket(int x, int z) => unchecked((x * 73856093) ^ (z * 19349663)) & (_first.Length - 1);

@@ -24,7 +24,9 @@ namespace OneCity.Npc
         private readonly PathGraph _graph;
         private readonly System.Random _random;
         private readonly NeighbourGrid _grid = new NeighbourGrid(LookAhead);
+        private readonly NeighbourGrid _fixedGrid = new NeighbourGrid(LookAhead);
         private readonly List<Obstacle> _obstacles = new List<Obstacle>();
+        private Obstacle[] _fixedObstacles = Array.Empty<Obstacle>();
         private readonly float _side;
         private readonly float _radius;
         private readonly float _minSpeed;
@@ -46,6 +48,18 @@ namespace OneCity.Npc
         public int LeavingCount { get; private set; }
 
         public ref readonly Pedestrian this[int index] => ref _people[index];
+
+        /// <summary>Lamp posts, trees and other things that never move.</summary>
+        public void SetFixedObstacles(PathNetwork network)
+        {
+            _fixedObstacles = new Obstacle[network.ObstacleCount];
+            _fixedGrid.Clear(_fixedObstacles.Length);
+            for (int i = 0; i < _fixedObstacles.Length; i++)
+            {
+                _fixedObstacles[i] = new Obstacle(network.GetObstaclePosition(i), network.GetObstacleRadius(i));
+                _fixedGrid.Add(i, _fixedObstacles[i].Position);
+            }
+        }
 
         public void ClearObstacles() => _obstacles.Clear();
         public void AddObstacle(Vector3 position, float radius) => _obstacles.Add(new Obstacle(position, radius));
@@ -98,7 +112,9 @@ namespace OneCity.Npc
 
             for (int s = 0; s < steps; s++)
             {
-                _grid.Rebuild(_people, Count);
+                _grid.Clear(Count);
+                for (int i = 0; i < Count; i++)
+                    _grid.Add(i, _people[i].Position);
                 for (int i = 0; i < Count; i++)
                     Move(i, step);
             }
@@ -217,6 +233,15 @@ namespace OneCity.Npc
                             continue;
                         AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
                             person.Position, person.Forward * person.Speed, _radius, 0.5f, self.PreferredSpeed);
+                    }
+
+                    for (int other = _fixedGrid.First(x, z); other >= 0; other = _fixedGrid.Next(other))
+                    {
+                        if (!_fixedGrid.IsInCell(other, x, z))
+                            continue;
+                        ref readonly Obstacle obstacle = ref _fixedObstacles[other];
+                        AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
+                            obstacle.Position, Vector3.zero, obstacle.Radius, 1f, self.PreferredSpeed);
                     }
                 }
             }

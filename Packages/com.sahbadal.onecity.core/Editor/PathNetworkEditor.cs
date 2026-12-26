@@ -16,6 +16,7 @@ namespace OneCity.Core.Editor
         private float _width = 3f;
         private bool _showData;
         private string _problem;
+        private int _partCount;
 
         private PathNetwork Network => (PathNetwork)target;
 
@@ -56,6 +57,12 @@ namespace OneCity.Core.Editor
 
             if (_problem != null)
                 EditorGUILayout.HelpBox(_problem, MessageType.Warning);
+            if (_partCount > 1 && GUILayout.Button("Fix: join the parts at their closest points"))
+            {
+                Record("Join Path Parts");
+                PathPartJoiner.Join(Network, _width);
+                Changed();
+            }
 
             _showData = EditorGUILayout.Foldout(_showData, $"Data ({Network.NodeCount} points, {Network.LinkCount} paths)");
             if (_showData)
@@ -178,12 +185,14 @@ namespace OneCity.Core.Editor
         private void Check()
         {
             _problem = null;
+            _partCount = 0;
             if (target == null || Network.NodeCount == 0)
                 return;
 
             PathGraph graph = Network.BuildGraph();
-            if (graph.ComponentCount > 1)
-                _problem = $"The network is in {graph.ComponentCount} separate parts. People cannot walk between them. Join them with Ctrl + click.";
+            _partCount = graph.ComponentCount;
+            if (_partCount > 1)
+                _problem = $"The network is in {_partCount} separate parts. People cannot walk between them.";
             else if (graph.EntranceCount == 0)
                 _problem = "There is no entrance. Select a point at a door or street end and tick 'is entrance', or people may vanish in plain sight.";
         }

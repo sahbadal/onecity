@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using OneCity.Core;
 using OneCity.Core.Editor;
@@ -112,6 +113,47 @@ namespace OneCity.Dev.Editor
             AssetDatabase.SaveAssets();
 
             Selection.activeGameObject = CityWorldCreator.Create(SettingsFolder).gameObject;
+            EditorSceneManager.SaveScene(scene, path);
+        }
+
+        [MenuItem("Tools/OneCity Dev/Build Scene 03 - Auto Footpath")]
+        private static void BuildAutoFootpathScene()
+        {
+            if (!TryStartScene("03_AutoFootpath", new Vector3(0f, 85f, -95f), 45f, out Scene scene, out string path))
+                return;
+
+            var materials = new Dictionary<string, Material>
+            {
+                [WarpedCity.Road] = GetMaterial("Road", new Color(0.18f, 0.18f, 0.2f)),
+                [WarpedCity.Footpath] = GetMaterial("Footpath", new Color(0.62f, 0.62f, 0.6f)),
+                [WarpedCity.Building] = GetMaterial("Building", new Color(0.72f, 0.55f, 0.42f)),
+                [WarpedCity.Lamp] = GetMaterial("Lamp", new Color(0.15f, 0.15f, 0.15f)),
+                [WarpedCity.Grass] = GetMaterial("Grass", new Color(0.3f, 0.55f, 0.28f))
+            };
+
+            Transform city = new GameObject("City").transform;
+            foreach (WarpedCity.Part part in new WarpedCity().Parts)
+            {
+                var mesh = new Mesh { name = part.Kind };
+                mesh.SetVertices(part.Vertices);
+                mesh.SetTriangles(part.Triangles, 0);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+
+                var piece = new GameObject(part.Kind, typeof(MeshFilter), typeof(MeshRenderer)) { isStatic = true };
+                piece.transform.SetParent(city, false);
+                piece.GetComponent<MeshFilter>().sharedMesh = mesh;
+                piece.GetComponent<MeshRenderer>().sharedMaterial = materials[part.Kind];
+            }
+
+            // The paths are left empty on purpose: pressing Generate is what this scene is for.
+            var network = new GameObject("Path Network").AddComponent<PathNetwork>();
+            network.gameObject.AddComponent<AutoFootpath>();
+
+            new GameObject("Hud").AddComponent<CityHud>();
+            PedestrianSystemCreator.Create(network, SettingsFolder);
+            CityWorldCreator.Create(SettingsFolder);
+            Selection.activeGameObject = network.gameObject;
             EditorSceneManager.SaveScene(scene, path);
         }
 

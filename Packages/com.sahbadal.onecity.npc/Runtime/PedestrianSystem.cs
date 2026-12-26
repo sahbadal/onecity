@@ -43,6 +43,7 @@ namespace OneCity.Npc
 
             _simulation = new PedestrianSimulation(_graph, _settings.WalkingSide, _settings.MinSpeed, _settings.MaxSpeed,
                 _settings.BodyRadius, System.Environment.TickCount);
+            _simulation.SetFixedObstacles(_network);
             _pool = new PedestrianBodyPool(_settings.Characters, transform);
             _world.Clock.TimeJumped += OnTimeJumped;
             _fillNow = true;
@@ -81,7 +82,7 @@ namespace OneCity.Npc
 
             _graph = _network.BuildGraph();
             if (_network.LinkCount == 0)
-                return $"'{_network.name}' has no paths. Select it and draw some in the Scene view.";
+                return $"'{_network.name}' has no paths. Add an Auto Footpath to it and press Generate, or draw paths in the Scene view.";
             return null;
         }
 

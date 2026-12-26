@@ -1,11 +1,12 @@
 using System.Collections.Generic;
+using OneCity.Core;
 using UnityEngine;
 
 namespace OneCity.Npc
 {
     /// <summary>Put this on the player, or anything else that pedestrians should walk around.</summary>
     [AddComponentMenu("OneCity/Crowd Obstacle")]
-    public sealed class CrowdObstacle : MonoBehaviour
+    public sealed class CrowdObstacle : MonoBehaviour, INotCityGeometry
     {
         private static readonly List<CrowdObstacle> s_active = new List<CrowdObstacle>();
 
