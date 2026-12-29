@@ -11,11 +11,13 @@ namespace OneCity.Npc
 
         private readonly List<int> _members = new List<int>();
         private readonly float _startAngle;
+        private readonly float _size;
         private double _nextTurn;
         private int _speaker;
 
-        public Conversation(Vector3 centre, Vector3 firstMember, int maxMembers, double endTime)
+        public Conversation(Vector3 centre, Vector3 firstMember, int maxMembers, double endTime, float size = 1f)
         {
+            _size = size;
             Centre = centre;
             MaxMembers = maxMembers;
             EndTime = endTime;
@@ -51,7 +53,7 @@ namespace OneCity.Npc
         {
             int slot = Mathf.Max(0, _members.IndexOf(person));
             float angle = _startAngle + Mathf.PI * 2f * slot / Mathf.Max(2, _members.Count);
-            float radius = 0.4f + 0.1f * Mathf.Max(2, _members.Count);
+            float radius = (0.4f + 0.1f * Mathf.Max(2, _members.Count)) * _size;
             return Centre + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * radius;
         }
 

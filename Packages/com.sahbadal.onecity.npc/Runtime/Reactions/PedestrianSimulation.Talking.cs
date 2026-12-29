@@ -35,7 +35,7 @@ namespace OneCity.Npc
                     {
                         if (other == index || !_grid.IsInCell(other, x, z))
                             continue;
-                        if (Flat(_people[other].Position - person.Position).sqrMagnitude > MeetingDistance * MeetingDistance)
+                        if (Flat(_people[other].Position - person.Position).sqrMagnitude > MeetingDistance * MeetingDistance * BodySize * BodySize)
                             continue;
                         if (TryTalk(ref person, ref _people[other]))
                             return;
@@ -49,28 +49,30 @@ namespace OneCity.Npc
             // Joining friends is more tempting than stopping a stranger.
             if (other.Talk != null)
             {
-                if (other.Talk.Count >= other.Talk.MaxMembers || other.Talk.EndTime < _time + 5d || _random.NextDouble() > Talkativeness * 0.6f)
+                if (other.Talk.Count >= other.Talk.MaxMembers || other.Talk.EndTime < _time + 5d || _random.NextDouble() > Talkativeness * 0.6f * GetSociability(person))
                     return false;
                 StartTalking(ref person, other.Talk);
                 return true;
             }
 
             bool isSamePath = (other.From == person.From && other.To == person.To) || (other.From == person.To && other.To == person.From);
-            if (!isSamePath || !CanTalk(other) || _random.NextDouble() > Talkativeness * 0.45f)
+            if (!isSamePath || !CanTalk(other) || _random.NextDouble() > Talkativeness * 0.45f * GetSociability(person) * GetSociability(other))
                 return false;
             if (!TryFindRoomToTalk(person, (person.Position + other.Position) * 0.5f, out Vector3 centre, out int maxMembers))
                 return false;
 
             double end = _time + Mathf.Lerp(MinTalkSeconds, MaxTalkSeconds, (float)_random.NextDouble());
-            var talk = new Conversation(centre, person.Position, maxMembers, end);
+            var talk = new Conversation(centre, person.Position, maxMembers, end, BodySize);
             StartTalking(ref person, talk);
             StartTalking(ref other, talk);
             return true;
         }
 
+        private static float GetSociability(in Pedestrian person) => person.Resident?.Sociability ?? 1f;
+
         private bool CanTalk(in Pedestrian person)
         {
-            if (person.Activity != PedestrianActivity.Walking || IsDoingWhileWalking(person) || person.IsLeaving || person.IsOnDuty || person.IsFleeing || person.ReactAt > 0d)
+            if (person.Activity != PedestrianActivity.Walking || IsDoingWhileWalking(person) || person.Leader != 0 || person.Friends > 0 || person.IsLeaving || person.IsOnDuty || person.IsFleeing || person.ReactAt > 0d)
                 return false;
             if (person.Event != null && (!person.Event.Source.AllowsTalking || IsGoingForEvent(person)))
                 return false;
@@ -105,10 +107,10 @@ namespace OneCity.Npc
             float distance = Vector3.Dot(Flat(meeting - a), along);
             float offset = Vector3.Dot(Flat(meeting - a), Right(along));
 
-            float edge = Mathf.Max(0f, halfWidth - 0.35f) * (offset >= 0f ? 1f : -1f);
+            float edge = Mathf.Max(0f, halfWidth - 0.35f * BodySize) * (offset >= 0f ? 1f : -1f);
             centre = Vector3.Lerp(a, b, distance / length) + Right(along) * edge;
             maxMembers = Mathf.Clamp(halfWidth < 1.2f ? 2 : MaxTalkGroup, 2, MaxTalkGroup);
-            return IsFreeToStand(-1, centre, 1.6f) && !IsNearFixedObstacle(centre, 1f);
+            return IsFreeToStand(-1, centre, 1.6f * BodySize) && !IsNearFixedObstacle(centre, BodySize);
         }
 
         private bool IsNearFixedObstacle(Vector3 position, float distance)

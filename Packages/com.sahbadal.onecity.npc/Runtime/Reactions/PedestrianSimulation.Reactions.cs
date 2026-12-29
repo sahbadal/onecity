@@ -28,7 +28,9 @@ namespace OneCity.Npc
             _dangers.Add(new Danger(++_lastDanger, position, radius, _time + Mathf.Max(1f, seconds)));
 
         private float GetPace(in Pedestrian person) =>
-            person.IsFleeing ? RunSpeed * Mathf.Lerp(0.8f, 1.1f, person.Lane) : person.PreferredSpeed * Hurry * (person.Response?.Pace ?? 1f);
+            person.IsFleeing ? RunSpeed * Mathf.Lerp(0.8f, 1.1f, person.Lane)
+            : person.Leader != 0 && person.Activity == PedestrianActivity.Walking ? person.FriendPace
+            : person.PreferredSpeed * Hurry * (person.Response?.Pace ?? 1f);
 
         private void ForgetOldDangers()
         {
@@ -75,6 +77,7 @@ namespace OneCity.Npc
         {
             person.ReactAt = 0d;
             LetGoOfEvent(ref person);
+            LeaveFriends(ref person);
             StopTalking(ref person);
             person.Brain?.Drop();
 

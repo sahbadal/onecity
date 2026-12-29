@@ -5,12 +5,55 @@ using UnityEngine;
 
 namespace OneCity.Npc.Editor
 {
-    /// <summary>A ready-made mind: people eat, drink, rest, shop, take photos and look at their phones.</summary>
+    /// <summary>Ready-made minds: people eat, drink, rest, shop, take photos and look at their phones.</summary>
     internal static class StarterMind
     {
-        public static NpcMind LoadOrCreate(string folder)
+        /// <summary>Four kinds of people who live differently: office workers, students, tourists and seniors.</summary>
+        public static List<NpcMind> LoadOrCreateKinds(string folder) => new List<NpcMind>
         {
-            string path = $"{folder}/Mind_CityPerson.asset";
+            LoadOrCreate(folder, new Kind
+            {
+                Name = "OfficeWorker", Share = 35f, Pace = 1.12f, Sociability = 0.8f, Groups = 0.1f, CanWork = true, Wake = -0.5f, Bed = -0.5f,
+                Hunger = 8f, Tiredness = 8f, Boredom = 8f, Thirst = 5f, News = 2.5f, Never = new[] { "Take Photo" }
+            }),
+            LoadOrCreate(folder, new Kind
+            {
+                Name = "Student", Share = 25f, Pace = 1.05f, Sociability = 1.8f, Groups = 0.5f, Wake = 1f, Bed = 1.5f,
+                Hunger = 6f, Tiredness = 7f, Boredom = 3f, Thirst = 6f, News = 2f, Never = new string[0]
+            }),
+            LoadOrCreate(folder, new Kind
+            {
+                Name = "Tourist", Share = 20f, Pace = 0.82f, Sociability = 1f, Groups = 0.55f, Wake = 0.5f, Bed = 0f,
+                Hunger = 7f, Tiredness = 4f, Boredom = 1.5f, Thirst = 5f, News = 9f, Never = new[] { "Make A Call", "Wait For Bus" }
+            }),
+            LoadOrCreate(folder, new Kind
+            {
+                Name = "Senior", Share = 20f, Pace = 0.7f, Sociability = 1.6f, Groups = 0.3f, Wake = -1.5f, Bed = -2f,
+                Hunger = 8f, Tiredness = 2.5f, Boredom = 5f, Thirst = 6f, News = 12f, Never = new[] { "Take Photo", "Text While Walking" }
+            })
+        };
+
+        private sealed class Kind
+        {
+            public string Name;
+            public float Share;
+            public float Pace;
+            public float Sociability;
+            public float Groups;
+            public bool CanWork;
+            public float Wake;
+            public float Bed;
+            public float Hunger;
+            public float Tiredness;
+            public float Boredom;
+            public float Thirst;
+            public float News;
+            public string[] Never;
+        }
+
+        private static NpcMind LoadOrCreate(string folder, Kind kind)
+        {
+            string path = $"{folder}/Mind_{kind.Name}.asset";
             var existing = AssetDatabase.LoadAssetAtPath<NpcMind>(path);
             if (existing != null)
                 return existing;
@@ -59,11 +102,11 @@ namespace OneCity.Npc.Editor
             var data = new SerializedObject(mind);
 
             SerializedProperty needs = data.FindProperty("_needs");
-            AddNeed(needs, "Hunger", 8f);
-            AddNeed(needs, "Tiredness", 6f);
-            AddNeed(needs, "Boredom", 5f);
-            AddNeed(needs, "Thirst", 7f);
-            AddNeed(needs, "News", 4f);
+            AddNeed(needs, "Hunger", kind.Hunger);
+            AddNeed(needs, "Tiredness", kind.Tiredness);
+            AddNeed(needs, "Boredom", kind.Boredom);
+            AddNeed(needs, "Thirst", kind.Thirst);
+            AddNeed(needs, "News", kind.News);
 
             SerializedProperty goals = data.FindProperty("_goals");
             AddGoal(goals, "Eat", "Hunger", "Fed", 0.5f, 1.3f);
@@ -74,7 +117,18 @@ namespace OneCity.Npc.Editor
 
             SerializedProperty list = data.FindProperty("_actions");
             foreach (NpcAction action in actions)
-                Append(list).objectReferenceValue = action;
+            {
+                if (System.Array.IndexOf(kind.Never, action.name) < 0)
+                    Append(list).objectReferenceValue = action;
+            }
+
+            data.FindProperty("_share").floatValue = kind.Share;
+            data.FindProperty("_pace").floatValue = kind.Pace;
+            data.FindProperty("_sociability").floatValue = kind.Sociability;
+            data.FindProperty("_groupChance").floatValue = kind.Groups;
+            data.FindProperty("_canWork").boolValue = kind.CanWork;
+            data.FindProperty("_wakeShift").floatValue = kind.Wake;
+            data.FindProperty("_bedShift").floatValue = kind.Bed;
 
             SerializedProperty fact = Append(data.FindProperty("_startFacts"));
             fact.FindPropertyRelative("Fact").stringValue = "HasMoney";

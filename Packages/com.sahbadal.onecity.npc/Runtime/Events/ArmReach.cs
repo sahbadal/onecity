@@ -29,6 +29,9 @@ namespace OneCity.Npc
             _size = size;
         }
 
+        /// <summary>How much larger the whole body is shown.</summary>
+        public float Scale { get; set; } = 1f;
+
         /// <param name="size">1 for a person of normal height.</param>
         public static ArmReach Find(Animator animator, bool isRight, float size)
         {
@@ -85,6 +88,6 @@ namespace OneCity.Npc
         }
 
         private Vector3 GetPalmOffset(Quaternion rotation) =>
-            (rotation * new Vector3(_palmSide * PalmDepth, 0f, PalmFromWrist)) * _size;
+            (rotation * new Vector3(_palmSide * PalmDepth, 0f, PalmFromWrist)) * (_size * Scale);
     }
 }

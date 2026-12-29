@@ -128,6 +128,9 @@ namespace OneCity.Npc.Editor
                 if (character.GetComponentInChildren<Animator>() == null)
                     Add(findings, MessageType.Warning, $"Character '{character.name}' has no Animator, so it will slide without moving.", character);
 
+                else
+                    CheckController(findings, character);
+
                 int triangles = CountTriangles(character, out bool hasSimpler);
                 if (triangles > ManyTriangles && !hasSimpler)
                 {
@@ -137,6 +140,18 @@ namespace OneCity.Npc.Editor
             }
             if (found == 0)
                 Add(findings, MessageType.Info, "People are simple capsules. Give them characters on the People page.", settings);
+        }
+
+        private static void CheckController(List<Finding> findings, GameObject character)
+        {
+            RuntimeAnimatorController used = character.GetComponentInChildren<Animator>().runtimeAnimatorController;
+            if (used is AnimatorOverrideController changed)
+                used = changed.runtimeAnimatorController;
+            if (used == null)
+                Add(findings, MessageType.Warning, $"Character '{character.name}' has no Animator Controller, so it will slide without moving.", character);
+            else if (used is UnityEditor.Animations.AnimatorController controller
+                     && !Array.Exists(controller.parameters, parameter => parameter.name == "Speed" && parameter.type == AnimatorControllerParameterType.Float))
+                Add(findings, MessageType.Warning, $"The controller '{controller.name}' has no float named 'Speed', so '{character.name}' does not walk.", controller);
         }
 
         private static int CountTriangles(GameObject character, out bool hasSimpler)

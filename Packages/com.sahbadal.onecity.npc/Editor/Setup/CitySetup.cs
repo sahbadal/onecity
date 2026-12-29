@@ -70,7 +70,7 @@ namespace OneCity.Npc.Editor
                 if (options.AddGoals && GetSettings(pedestrians).Minds.Count == 0)
                 {
                     PedestrianSystemEditor.AddStarterMind(pedestrians);
-                    report.Add("Goals: people eat, drink, rest, shop, talk and use their phones.");
+                    report.Add("Goals: office workers, students, tourists and seniors, each with their own day.");
                 }
                 if (options.AddPlaces)
                     report.Add($"Places: {PedestrianSystemEditor.FindPlaces(pedestrians)}");

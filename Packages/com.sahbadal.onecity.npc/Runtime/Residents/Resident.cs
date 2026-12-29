@@ -8,6 +8,12 @@ namespace OneCity.Npc
     {
         public string Name { get; internal set; } = "";
 
+        /// <summary>Always the same number for one person, for example to choose clothes.</summary>
+        public int Look { get; internal set; }
+
+        /// <summary>The kind of person, which is the name of the mind.</summary>
+        public string Kind => Brain?.Mind.Name ?? "";
+
         /// <summary>Which character prefab this person uses.</summary>
         public int Character { get; internal set; }
 
@@ -31,6 +37,9 @@ namespace OneCity.Npc
 
         // From 0 to 1, between the limits set in the Pedestrian Settings.
         internal float Pace;
+        internal float PaceFactor = 1f;
+        internal float Sociability = 1f;
+        internal float GroupChance;
         internal float Lane;
 
         public bool HasJob => Job >= 0;

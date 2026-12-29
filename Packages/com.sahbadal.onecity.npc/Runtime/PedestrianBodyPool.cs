@@ -9,20 +9,34 @@ namespace OneCity.Npc
         private readonly List<Stack<PedestrianBody>> _free = new List<Stack<PedestrianBody>>();
         private readonly Transform _parent;
 
-        public PedestrianBodyPool(IReadOnlyList<GameObject> characters, Transform parent)
+        public PedestrianBodyPool(PedestrianSettings settings, Transform parent)
         {
             _parent = parent;
-            for (int i = 0; i < characters.Count; i++)
+            foreach (GameObject character in settings.Characters)
             {
-                if (characters[i] != null)
-                    _characters.Add(characters[i]);
+                if (character != null)
+                    _characters.Add(character);
+            }
+            CommonCount = Mathf.Max(1, _characters.Count);
+            // Characters that only some kinds of people use come after those for everybody.
+            foreach (NpcMind mind in settings.Minds)
+            {
+                if (mind == null)
+                    continue;
+                foreach (GameObject character in mind.Characters)
+                {
+                    if (character != null && !_characters.Contains(character))
+                        _characters.Add(character);
+                }
             }
 
             for (int i = 0; i < Mathf.Max(1, _characters.Count); i++)
                 _free.Add(new Stack<PedestrianBody>());
         }
 
-        public int CharacterCount => _free.Count;
+        /// <summary>The first so many characters are for everybody.</summary>
+        public int CommonCount { get; }
+        public IReadOnlyList<GameObject> Characters => _characters;
 
         public PedestrianBody Get(int index)
         {

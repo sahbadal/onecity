@@ -45,6 +45,24 @@ namespace OneCity.Npc
             public GameObject[] Props = new GameObject[0];
         }
 
+        [Header("Who")]
+        [Tooltip("How common these people are, compared with the other minds in the settings.")]
+        [SerializeField, Min(0f)] private float _share = 1f;
+        [Tooltip("Only these characters. Empty = any character of the settings.")]
+        [SerializeField] private GameObject[] _characters = new GameObject[0];
+        [Tooltip("1 = as fast as others, 0.7 = slow, 1.2 = always in a hurry.")]
+        [SerializeField, Range(0.4f, 1.6f)] private float _pace = 1f;
+        [Tooltip("How readily they stop for a chat. 0 = never, 1 = as others, 2 = twice as readily.")]
+        [SerializeField, Range(0f, 3f)] private float _sociability = 1f;
+        [Tooltip("How often they go out with one or two friends.")]
+        [SerializeField, Range(0f, 1f)] private float _groupChance = 0.25f;
+        [Tooltip("On: shops and offices take their workers from these people.")]
+        [SerializeField] private bool _canWork = true;
+        [Tooltip("Hours that they get up and go to bed later than others. Less than 0 = earlier.")]
+        [SerializeField, Range(-6f, 6f)] private float _wakeShift;
+        [SerializeField, Range(-6f, 6f)] private float _bedShift;
+
+        [Header("What they want and do")]
         [SerializeField] private List<Need> _needs = new List<Need>();
         [SerializeField] private List<Goal> _goals = new List<Goal>();
         [SerializeField] private List<NpcAction> _actions = new List<NpcAction>();
@@ -57,6 +75,14 @@ namespace OneCity.Npc
         [Tooltip("The need that a chat with others satisfies. May be empty.")]
         [SerializeField] private string _talkSatisfies = "";
 
+        public float Share => _share;
+        public IReadOnlyList<GameObject> Characters => _characters;
+        public float Pace => _pace;
+        public float Sociability => _sociability;
+        public float GroupChance => _groupChance;
+        public bool CanWork => _canWork;
+        public float WakeShift => _wakeShift;
+        public float BedShift => _bedShift;
         public string TalkSatisfies => _talkSatisfies;
         public IReadOnlyList<Need> Needs => _needs;
         public IReadOnlyList<Goal> Goals => _goals;

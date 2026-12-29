@@ -12,6 +12,7 @@ namespace OneCity.Npc
         private const int SpawnAttempts = 8;
         private const float MaxPlaceDistance = 8f;
         private const float DetailInterval = 0.2f;
+        private const float MinArrivalDistance = 15f;
 
         [SerializeField] private PathNetwork _network;
         [SerializeField] private PedestrianSettings _settings;
@@ -109,21 +110,23 @@ namespace OneCity.Npc
             }
 
             int seed = System.Environment.TickCount;
-            _simulation = new PedestrianSimulation(_graph, _settings.WalkingSide, _settings.MinSpeed, _settings.MaxSpeed,
-                _settings.BodyRadius, seed);
+            float size = _settings.PeopleSize;
+            _simulation = new PedestrianSimulation(_graph, _settings.WalkingSide, _settings.MinSpeed * size, _settings.MaxSpeed * size,
+                _settings.BodyRadius * size, seed) { BodySize = size };
             _simulation.SetFixedObstacles(_network);
             _simulation.SetPlaces(_places, _placeNodes);
             _simulation.VisitChance = _settings.VisitChance;
             _simulation.MinTalkSeconds = _settings.MinTalkSeconds;
             _simulation.MaxTalkSeconds = _settings.MaxTalkSeconds;
             _simulation.MaxTalkGroup = _settings.MaxTalkGroup;
-            _simulation.RunSpeed = _settings.RunSpeed;
+            _simulation.RunSpeed = _settings.RunSpeed * size;
             _simulation.BraveShare = _settings.BraveShare;
             UpdateTime();
             RefreshZones();
 
-            _pool = new PedestrianBodyPool(_settings.Characters, transform);
-            _roster = new Roster(_graph, _places, _placeNodes, _settings, BuildMinds(), _pool.CharacterCount, new System.Random(seed));
+            _pool = new PedestrianBodyPool(_settings, transform);
+            _roster = new Roster(_graph, _places, _placeNodes, _settings, BuildMinds(), _pool.CommonCount, new System.Random(seed),
+                _pool.Characters);
             for (int i = 0; i < _roster.WorkerCount; i++)
                 _simulation.AddStaff(_roster[i]);
             _shouldWork = _simulation.ShouldWork;
@@ -255,6 +258,7 @@ namespace OneCity.Npc
                 if (_bodies[i] == null)
                 {
                     _bodies[i] = _pool.Get(_simulation[i].Resident.Character);
+                    _bodies[i].BecomePerson(_simulation[i].Resident, _settings);
                     _bodies[i].HasNewReaction(_simulation[i], true);
                 }
                 _bodies[i].SetDetail(_details[i], drawing.FarAnimationRate);
@@ -343,7 +347,7 @@ namespace OneCity.Npc
                     if (zone != null && zone.IsActive(hour) && zone.Contains(_graph.GetPosition(node)))
                         crowd *= zone.Crowd;
                 }
-                _simulation.SetCrowd(node, crowd);
+                _simulation.SetCrowd(node, crowd * _simulation.GetEventCrowd(_graph.GetPosition(node)));
             }
         }
 
@@ -358,8 +362,10 @@ namespace OneCity.Npc
                 return;
             _ownEvents.RemoveAll(running => running.IsOver);
             RunningEvent started = _simulation.StartEvent(source, position, seconds < 0f ? source.Seconds : seconds);
-            if (started != null)
-                _ownEvents.Add(started);
+            if (started == null)
+                return;
+            _ownEvents.Add(started);
+            ApplyZones();
         }
 
         /// <summary>Stops what StartEvent began with this event.</summary>
@@ -371,6 +377,7 @@ namespace OneCity.Npc
                     _simulation.StopEvent(running);
             }
             _ownEvents.RemoveAll(running => running.IsOver);
+            ApplyZones();
         }
 
         // The City Event keeps the time itself, so that its effect and the crowd stop together.
@@ -379,6 +386,7 @@ namespace OneCity.Npc
             RunningEvent running = _simulation.StartEvent(started.Event, started.transform.position, 0f);
             if (running != null)
                 _sceneEvents[started] = running;
+            ApplyZones();
         }
 
         private void OnEventStopped(CityEvent stopped)
@@ -386,6 +394,7 @@ namespace OneCity.Npc
             if (_sceneEvents.TryGetValue(stopped, out RunningEvent running))
                 _simulation.StopEvent(running);
             _sceneEvents.Remove(stopped);
+            ApplyZones();
         }
 
         private void OnAlarm(CrowdAlarm alarm) => Alarm(alarm.transform.position, alarm.Radius, alarm.Seconds);
@@ -445,7 +454,7 @@ namespace OneCity.Npc
 
         private void MatchPopulation()
         {
-            int target = Mathf.Min(Mathf.RoundToInt(_world.TargetPopulation * _simulation.EventCrowd), _settings.MaxPedestrians);
+            int target = Mathf.Min(Mathf.RoundToInt(_world.TargetPopulation * _simulation.EventCrowd) + _simulation.ExtraPeople, _settings.MaxPedestrians);
             RemoveThoseWhoLeft();
 
             if (_fillNow)
@@ -458,7 +467,7 @@ namespace OneCity.Npc
             SendWorkersOut();
 
             _changeBudget = Mathf.Min(_changeBudget + _settings.ChangesPerSecond * Time.deltaTime, _settings.ChangesPerSecond);
-            for (int free = CountFree(); _changeBudget >= 1f && free != target; _changeBudget -= 1f)
+            for (int free = CountFree(); _changeBudget >= 1f && (free < target || free > target + 2); _changeBudget -= 1f)
             {
                 if (free > target)
                 {
@@ -470,7 +479,9 @@ namespace OneCity.Npc
                     Resident resident = Count < _settings.MaxPedestrians + _roster.WorkerCount ? _roster.PickFree(_world.Clock.Hour, _shouldWork) : null;
                     if (resident == null || !AddFromHome(resident))
                         break;
-                    free++;
+                    free += 1;
+                    if (free < target)
+                        free += AddFriends(Count - 1);
                 }
             }
         }
@@ -504,8 +515,25 @@ namespace OneCity.Npc
                 if (resident == null || !_simulation.TryAddAlongPath(_simulation.PickNode(), resident))
                     continue;
                 AddEntry();
-                free++;
+                free += 1 + AddFriends(Count - 1);
             }
+        }
+
+        // Returns how many came along.
+        private int AddFriends(int leader)
+        {
+            Resident resident = _simulation[leader].Resident;
+            if (_simulation[leader].IsOnDuty || Random.value >= resident.GroupChance)
+                return 0;
+            int added = 0;
+            for (int wanted = Random.value < 0.3f ? 2 : 1; added < wanted; added++)
+            {
+                Resident friend = Count < _settings.MaxPedestrians + _roster.WorkerCount ? _roster.PickFree(_world.Clock.Hour, _shouldWork) : null;
+                if (friend == null || !_simulation.TryAddFriend(leader, friend))
+                    break;
+                AddEntry();
+            }
+            return added;
         }
 
         private void SendWorkersOut()
@@ -549,7 +577,8 @@ namespace OneCity.Npc
 
         private bool AddFromHome(Resident resident)
         {
-            int node = resident.Home;
+            RunningEvent visited = _simulation.ShouldWork(resident) ? null : _simulation.FindEventWithoutGuests();
+            int node = visited != null ? FindArrival(visited.Position) : resident.Home;
             for (int attempt = 0; node < 0 && attempt < SpawnAttempts; attempt++)
             {
                 int candidate = _simulation.PickNode();
@@ -560,7 +589,26 @@ namespace OneCity.Npc
             if (node < 0 || !_simulation.TryAddAtNode(node, resident))
                 return false;
             AddEntry();
+            if (visited != null)
+                _simulation.Invite(Count - 1, visited);
             return true;
+        }
+
+        // Guests come from somewhere out of sight, but not from the other end of the city.
+        private int FindArrival(Vector3 target)
+        {
+            int best = -1;
+            float nearest = float.MaxValue;
+            for (int attempt = 0; attempt < SpawnAttempts * 3; attempt++)
+            {
+                int node = _graph.EntranceCount > 0 && attempt % 2 == 0 ? _graph.GetEntrance(Random.Range(0, _graph.EntranceCount)) : Random.Range(0, _graph.NodeCount);
+                float distance = Vector3.Distance(_graph.GetPosition(node), target);
+                if (distance >= nearest || distance < MinArrivalDistance || !IsHidden(_graph.GetPosition(node)))
+                    continue;
+                nearest = distance;
+                best = node;
+            }
+            return best;
         }
 
         // The body follows as soon as the person is near enough.

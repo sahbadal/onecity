@@ -36,7 +36,7 @@ namespace OneCity.Npc.Editor
             return PlaceFinder.Find(network, settings.PlaceTypes);
         }
 
-        /// <summary>Adds the ready-made mind, with its actions and place types, to the settings.</summary>
+        /// <summary>Adds the ready-made kinds of people, with their actions and place types, to the settings.</summary>
         public static string AddStarterMind(PedestrianSystem system)
         {
             var settings = new SerializedObject(system).FindProperty("_settings").objectReferenceValue as PedestrianSettings;
@@ -44,12 +44,14 @@ namespace OneCity.Npc.Editor
                 return "Assign Pedestrian Settings first.";
 
             AddPlaceTypes(settings);
-            NpcMind mind = StarterMind.LoadOrCreate(GetFolder(settings));
-            if (!settings.Minds.Contains(mind))
-                settings.Minds.Add(mind);
+            foreach (NpcMind mind in StarterMind.LoadOrCreateKinds(GetFolder(settings)))
+            {
+                if (!settings.Minds.Contains(mind))
+                    settings.Minds.Add(mind);
+            }
             EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssets();
-            return $"People now use '{mind.name}'. Press 'Find places in the city' too, so that they have somewhere to go.";
+            return "There are now office workers, students, tourists and seniors. Press 'Find places in the city' too, so that they have somewhere to go.";
         }
 
         private static void AddPlaceTypes(PedestrianSettings settings)

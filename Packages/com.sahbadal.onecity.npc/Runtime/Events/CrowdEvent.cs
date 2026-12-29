@@ -62,8 +62,11 @@ namespace OneCity.Npc
         [Tooltip("Everybody reacts within this time, not all at once. In a local event the nearest people come first.")]
         [SerializeField, Min(0f)] private float _reactionSeconds = 3f;
 
-        [Tooltip("How many people are out, compared with a normal day. Only for events in the whole city.")]
+        [Tooltip("Whole city: how many people are out, compared with a normal day. Local: how popular the area is. Below 1 people stay away.")]
         [SerializeField, Range(0f, 3f)] private float _crowd = 1f;
+
+        [Tooltip("So many more people come out for this event and go home when it is over. Never more than Max Pedestrians in all.")]
+        [SerializeField, Min(0)] private int _extraPeople;
 
         [Tooltip("Off: people who react do not stop for a chat.")]
         [SerializeField] private bool _allowsTalking;
@@ -76,6 +79,7 @@ namespace OneCity.Npc
         public int Importance => _importance;
         public float ReactionSeconds => _reactionSeconds;
         public float Crowd => _crowd;
+        public int ExtraPeople => _extraPeople;
         public bool AllowsTalking => _allowsTalking;
         public List<Response> Responses => _responses;
     }

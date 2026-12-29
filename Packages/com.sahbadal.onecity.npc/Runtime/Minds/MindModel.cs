@@ -14,6 +14,7 @@ namespace OneCity.Npc
         public MindModel(NpcMind mind)
         {
             Name = mind.name;
+            Source = mind;
             Needs = Copy(mind.Needs);
             Goals = Copy(mind.Goals);
             GoalNeeds = new int[Goals.Length];
@@ -55,6 +56,7 @@ namespace OneCity.Npc
         }
 
         public string Name { get; }
+        internal NpcMind Source { get; }
         public NpcMind.Need[] Needs { get; }
         public NpcMind.Goal[] Goals { get; }
         public NpcMind.StartFact[] StartFacts { get; }

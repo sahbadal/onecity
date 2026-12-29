@@ -8,7 +8,12 @@ namespace OneCity.Npc.Editor
     public sealed partial class CitySetupWindow
     {
         [SerializeField] private DefaultAsset _characterFolder;
+        [SerializeField] private RuntimeAnimatorController _ownController;
         [SerializeField] private float _hour = 12f;
+
+        private const string OwnControllerHelp =
+            "Your controller is used as it is. It gets a float 'Speed' in metres per second, and if it has them: a float 'Offset' from 0 to 1, "
+            + "and a bool for each activity, for example Sit, Talk, Listen, Greet, Phone, Drink, Scared, Hide, Cheer. The names are those in the activities, places and events.";
         private string _message;
 
         private void DrawCrowd()
@@ -84,21 +89,39 @@ namespace OneCity.Npc.Editor
             if (NeedsSetup(settings))
                 return;
 
+            EditorGUILayout.LabelField("Size", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                foreach (float size in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+                {
+                    if (GUILayout.Button($"{size:0.##}x"))
+                        _next = () => SetPeopleSize(settings, size);
+                }
+            }
+            DrawFields(settings, "_peopleSize");
+            EditorGUILayout.LabelField("Larger people fit a city that is built larger than life. Compare them with a door or a bench.");
+
+            EditorGUILayout.Space();
             EditorGUILayout.LabelField("Characters", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox("Put characters in a folder 'Models' and animations in a folder 'Animations' next to it, for example from Mixamo. "
                 + "Choose the folder that holds both. Idle and Walk are needed; the file name tells what each animation is for.", MessageType.Info);
             _characterFolder = (DefaultAsset)EditorGUILayout.ObjectField("Folder", _characterFolder, typeof(DefaultAsset), false);
+            _ownController = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Own animator (optional)", _ownController, typeof(RuntimeAnimatorController), false);
+            if (_ownController != null)
+                EditorGUILayout.HelpBox(OwnControllerHelp, MessageType.Info);
             string path = _characterFolder != null ? AssetDatabase.GetAssetPath(_characterFolder) : "";
             using (new EditorGUI.DisabledScope(!AssetDatabase.IsValidFolder(path) || Application.isPlaying))
             {
                 if (GUILayout.Button("Make characters", GUILayout.Height(28f)))
-                    _next = () => _message = CharacterMaker.Make(path, settings);
+                    _next = () => _message = CharacterMaker.Make(path, settings, _ownController);
             }
             if (_problem != null)
                 EditorGUILayout.HelpBox(_problem, MessageType.Error);
             if (_message != null)
                 EditorGUILayout.HelpBox(_message, MessageType.Info);
-            DrawFields(settings, "_characters", "_names");
+            DrawFields(settings, "_characters");
+            EditorGUILayout.LabelField("Finished prefabs with their own Animator can be dragged straight into this list.");
+            DrawFields(settings, "_clothColours", "_clothNames", "_names");
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Behaviour", EditorStyles.boldLabel);
@@ -106,15 +129,45 @@ namespace OneCity.Npc.Editor
                 "_talkativeness", "_minTalkSeconds", "_maxTalkSeconds", "_maxTalkGroup", "_runSpeed", "_braveShare");
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Goals and activities", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Kinds of people, their goals and activities", EditorStyles.boldLabel);
             DrawFields(settings, "_minds");
-            if (settings.Minds.Count == 0 && GUILayout.Button("Give people goals"))
-                _next = () => PedestrianSystemEditor.AddStarterMind(CitySetup.Pedestrians);
+            if (GUILayout.Button("Use office workers, students, tourists and seniors"))
+                _next = () => UseReadyMadeKinds(settings);
+            if (settings.Minds.Count > 0 && GUILayout.Button("New kind of person"))
+                _next = () => AddKind(settings);
             foreach (NpcMind mind in new HashSet<NpcMind>(settings.Minds))
             {
                 if (mind != null)
                     DrawMind(mind);
             }
+        }
+
+        private static void SetPeopleSize(PedestrianSettings settings, float size)
+        {
+            var data = new SerializedObject(settings);
+            data.FindProperty("_peopleSize").floatValue = size;
+            data.ApplyModifiedProperties();
+        }
+
+        private void UseReadyMadeKinds(PedestrianSettings settings)
+        {
+            Undo.RecordObject(settings, "Use Kinds Of People");
+            settings.Minds.Clear();
+            _message = PedestrianSystemEditor.AddStarterMind(CitySetup.Pedestrians);
+        }
+
+        // Starts as a copy, because an empty mind does nothing.
+        private void AddKind(PedestrianSettings settings)
+        {
+            NpcMind source = settings.Minds.Find(mind => mind != null);
+            if (source == null)
+                return;
+            NpcMind kind = Instantiate(source);
+            AssetDatabase.CreateAsset(kind, AssetDatabase.GenerateUniqueAssetPath($"{CitySetup.GetFolderOf(source)}/Mind_New.asset"));
+            Undo.RecordObject(settings, "Add Kind Of Person");
+            settings.Minds.Add(kind);
+            EditorUtility.SetDirty(settings);
+            _open.Add(kind);
         }
 
         private void DrawMind(NpcMind mind)
@@ -123,7 +176,8 @@ namespace OneCity.Npc.Editor
                 return;
             using (new EditorGUI.IndentLevelScope())
             {
-                DrawFields(mind, "_needs", "_goals", "_startFacts", "_heldItems", "_talkSatisfies");
+                DrawName(mind);
+                DrawFields(mind, "_share", "_characters", "_pace", "_sociability", "_groupChance", "_canWork", "_wakeShift", "_bedShift", "_needs", "_goals", "_startFacts", "_heldItems", "_talkSatisfies");
                 EditorGUILayout.LabelField("Activities", EditorStyles.boldLabel);
                 for (int i = 0; i < mind.Actions.Count; i++)
                 {

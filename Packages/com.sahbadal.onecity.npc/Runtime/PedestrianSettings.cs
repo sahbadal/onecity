@@ -15,6 +15,18 @@ namespace OneCity.Npc
         [Tooltip("Characters to pick from. Pivot at the feet, facing forward (Z). Empty = simple capsules.")]
         [SerializeField] private GameObject[] _characters = new GameObject[0];
 
+        [Tooltip("1 = as big as they are. Raise it for a city that is built larger than life.")]
+        [SerializeField, Range(0.3f, 4f)] private float _peopleSize = 1f;
+
+        [Tooltip("The clothes of each person get some of these colours. Light ones look best. Empty = the clothes stay as they are.")]
+        [SerializeField] private Color[] _clothColours =
+        {
+            Color.white, new Color(0.72f, 0.8f, 0.92f), new Color(0.93f, 0.78f, 0.7f), new Color(0.75f, 0.86f, 0.74f),
+            new Color(0.92f, 0.86f, 0.68f), new Color(0.82f, 0.74f, 0.88f), new Color(0.6f, 0.62f, 0.66f), new Color(0.88f, 0.62f, 0.6f)
+        };
+        [Tooltip("Words in the material names that mean clothes, separated by commas.")]
+        [SerializeField] private string _clothNames = "top, bottom, shirt, pant, trouser, jeans, jacket, coat, dress, skirt, cloth, hoodie, sweater, suit, shoe";
+
         [Tooltip("Hard limit for this scene, whatever the city population asks for.")]
         [SerializeField, Min(0)] private int _maxPedestrians = 300;
 
@@ -72,6 +84,9 @@ namespace OneCity.Npc
         [SerializeField] private CrowdDrawing _mobile = new CrowdDrawing(10f, 12, 45f, 40, 12f, 72f);
 
         public IReadOnlyList<GameObject> Characters => _characters;
+        public float PeopleSize => _peopleSize;
+        public IReadOnlyList<Color> ClothColours => _clothColours;
+        public string ClothNames => _clothNames;
         public int MaxPedestrians => _maxPedestrians;
         public WalkingSide WalkingSide => _walkingSide;
         public float MinSpeed => Mathf.Min(_minSpeed, _maxSpeed);

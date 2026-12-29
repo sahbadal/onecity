@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OneCity.Core;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -14,6 +15,13 @@ namespace OneCity.Npc
         [SerializeField] private CrowdEvent _event;
         [SerializeField] private bool _startAtOnce;
 
+        [Header("Every day at the same time")]
+        [Tooltip("Starts and stops by the city clock, for example a market from 17 to 21.")]
+        [SerializeField] private bool _byClock;
+        [SerializeField, Range(0f, 24f)] private float _fromHour = 17f;
+        [SerializeField, Range(0f, 24f)] private float _toHour = 21f;
+
+        [Header("What happens with it")]
         [Tooltip("Switched on while the event lasts, for example rain or fire.")]
         [SerializeField] private GameObject _effect;
 
@@ -21,6 +29,7 @@ namespace OneCity.Npc
         [SerializeField] private UnityEvent _stopped = new UnityEvent();
 
         private float _endTime;
+        private bool _wasTime;
 
         internal static event Action<CityEvent> WasStarted;
         internal static event Action<CityEvent> WasStopped;
@@ -46,6 +55,21 @@ namespace OneCity.Npc
         private void Update()
         {
             if (IsRunning && Time.time >= _endTime)
+                StopEvent();
+            if (_byClock && _event != null && CityWorld.Active != null)
+                FollowClock(CityWorld.Active.Clock.Hour);
+        }
+
+        // Only at the moment when the time begins or ends, so it can still be started or stopped by hand in between.
+        private void FollowClock(float hour)
+        {
+            bool isTime = DayTime.IsBetween(hour, _fromHour, _toHour);
+            if (isTime == _wasTime)
+                return;
+            _wasTime = isTime;
+            if (isTime)
+                StartEvent();
+            else
                 StopEvent();
         }
 

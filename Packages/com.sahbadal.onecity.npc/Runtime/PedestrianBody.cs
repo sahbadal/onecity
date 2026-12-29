@@ -45,6 +45,9 @@ namespace OneCity.Npc
         private ArmReach _leftArm;
         private ArmReach _rightArm;
         private float _size = 1f;
+        private float _scale = 1f;
+        private Vector3 _ownScale;
+        private ClothColours _clothes;
         private CarriedProp _prop;
         private bool _usesProp;
         private GameObject _propSource;
@@ -59,6 +62,7 @@ namespace OneCity.Npc
         {
             _animator = GetComponentInChildren<Animator>();
             _head = FindHead();
+            _ownScale = transform.localScale;
             if (_animator != null && _head != null)
                 _size = Mathf.Clamp((_head.position.y - transform.position.y) / NormalHeadHeight, 0.4f, 1.5f);
             _leftArm = ArmReach.Find(_animator, false, _size);
@@ -90,6 +94,21 @@ namespace OneCity.Npc
             _isNew = true;
             if (_hasOffset)
                 _animator.SetFloat(s_offset, Random.value);
+        }
+
+        /// <summary>Makes this body look like one certain person.</summary>
+        internal void BecomePerson(Resident resident, PedestrianSettings settings)
+        {
+            _scale = settings.PeopleSize;
+            transform.localScale = _ownScale * _scale;
+            if (_leftArm != null)
+                _leftArm.Scale = _scale;
+            if (_rightArm != null)
+                _rightArm.Scale = _scale;
+            if (_animator == null)
+                return;
+            _clothes ??= new ClothColours(_renderers, settings.ClothNames);
+            _clothes.Dress(resident.Look, settings.ClothColours);
         }
 
         /// <summary>Ends every animation. Needed before the body is switched off, because the Animator remembers.</summary>
@@ -142,9 +161,9 @@ namespace OneCity.Npc
 
             transform.SetPositionAndRotation(person.Position, Quaternion.LookRotation(person.Forward));
             if (_hasSpeed && _isNew)
-                _animator.SetFloat(s_speed, person.Speed);
+                _animator.SetFloat(s_speed, person.Speed / _scale);
             else if (_hasSpeed)
-                _animator.SetFloat(s_speed, person.Speed, SpeedSmoothing, Time.deltaTime);
+                _animator.SetFloat(s_speed, person.Speed / _scale, SpeedSmoothing, Time.deltaTime);
             _isNew = false;
             _isSitting = isSitting;
             _usesProp = usesProp;
@@ -278,7 +297,7 @@ namespace OneCity.Npc
         private void ShowCapsule(string animation, bool isSitting, bool isGreeting)
         {
             float nod = isGreeting ? Mathf.Sin(Time.time * 14f) * 0.08f : animation == "Talk" ? Mathf.Sin(Time.time * 9f) * 0.03f : 0f;
-            transform.localScale = new Vector3(1f, (isSitting ? 0.7f : 1f) + nod, 1f);
+            transform.localScale = Vector3.Scale(_ownScale, new Vector3(1f, (isSitting ? 0.7f : 1f) + nod, 1f)) * _scale;
         }
 
         private void SetAnimation(string animation)

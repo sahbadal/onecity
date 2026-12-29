@@ -83,6 +83,9 @@ namespace OneCity.Npc
         /// <summary>How often a person's next trip is to a place instead of just somewhere else, from 0 to 1. Not used by people with a mind.</summary>
         public float VisitChance { get; set; }
 
+        /// <summary>1 = normal. Set it before adding places and people.</summary>
+        public float BodySize { get; set; } = 1f;
+
         public ref readonly Pedestrian this[int index] => ref _people[index];
 
         /// <param name="nodes">The graph node in front of each place.</param>
@@ -93,7 +96,7 @@ namespace OneCity.Npc
 
             _places = new PlaceVisits[places.Count];
             for (int i = 0; i < _places.Length; i++)
-                _places[i] = new PlaceVisits(places[i], nodes[i]);
+                _places[i] = new PlaceVisits(places[i], nodes[i], BodySize);
 
             _placesByType.Clear();
             for (int i = 0; i < _places.Length; i++)
@@ -114,7 +117,7 @@ namespace OneCity.Npc
         {
             if (!resident.HasJob)
                 return false;
-            float walk = Mathf.Min(MaxCommuteHours, resident.Commute / Mathf.Lerp(_minSpeed, _maxSpeed, resident.Pace) * SlowTraffic * CityHoursPerSecond);
+            float walk = Mathf.Min(MaxCommuteHours, resident.Commute / Mathf.Lerp(_minSpeed, _maxSpeed, resident.Pace) / resident.PaceFactor * SlowTraffic * CityHoursPerSecond);
             return DayTime.IsBetween(Hour, DayTime.Wrap(resident.WorkStart - walk), resident.WorkEnd);
         }
 
@@ -135,6 +138,7 @@ namespace OneCity.Npc
             {
                 case PedestrianActivity.Working: return "Work";
                 case PedestrianActivity.Watching: return "Watch";
+                case PedestrianActivity.Accompanying: return person.Speed > 0.1f ? "" : ((int)(_time / 5d) + person.Id) % 3 == 0 ? "Talk" : "Listen";
                 case PedestrianActivity.Reacting: return person.Speed < 0.1f ? person.Response.Animation : "";
                 case PedestrianActivity.Talking: return person.Talk.Speaker == person.Id ? "Talk" : "Listen";
             }
@@ -187,6 +191,8 @@ namespace OneCity.Npc
                 return true;
             if (person.Activity == PedestrianActivity.UsingPlace && person.Place >= 0 && _places[person.Place].Type.IsSeat)
                 return TryLookAtNeighbour(person, out target);
+            if (person.Leader != 0 && (person.Activity == PedestrianActivity.Accompanying || ((int)(_time / 4d) + person.Id) % 3 == 0))
+                return TryFindPosition(person, person.Leader, out target);
             if (person.Talk == null)
                 return false;
             return TryFindPosition(person, person.Talk.Speaker == person.Id ? person.Talk.Listener : person.Talk.Speaker, out target);
@@ -291,6 +297,9 @@ namespace OneCity.Npc
         {
             StopTalking(ref _people[index]);
             LetGoOfEvent(ref _people[index]);
+            LeaveFriends(ref _people[index]);
+            if (_people[index].GuestOf != null)
+                _people[index].GuestOf.Guests--;
             if (_people[index].IsLeaving)
                 LeavingCount--;
             ForgetPlace(ref _people[index]);
@@ -312,6 +321,7 @@ namespace OneCity.Npc
                 return;
             if (endsEvent)
                 LetGoOfEvent(ref person);
+            LeaveFriends(ref person);
 
             person.IsLeaving = true;
             LeavingCount++;
@@ -378,7 +388,7 @@ namespace OneCity.Npc
                 Resident = resident,
                 From = node,
                 To = to,
-                PreferredSpeed = Mathf.Lerp(_minSpeed, _maxSpeed, resident?.Pace ?? (float)_random.NextDouble()),
+                PreferredSpeed = Mathf.Lerp(_minSpeed, _maxSpeed, resident?.Pace ?? (float)_random.NextDouble()) * (resident?.PaceFactor ?? 1f),
                 Lane = resident?.Lane ?? Mathf.Lerp(0.15f, 0.95f, (float)_random.NextDouble()),
                 Forward = direction
             };
@@ -400,6 +410,8 @@ namespace OneCity.Npc
         {
             ref Pedestrian person = ref _people[index];
             if (person.HasLeft)
+                return;
+            if (person.Leader != 0 && FollowFriend(index, dt))
                 return;
             if (person.Activity != PedestrianActivity.Walking)
             {
@@ -423,7 +435,8 @@ namespace OneCity.Npc
 
             Avoidance avoidance = Avoid(index, along, right, offset, halfWidth);
 
-            float wantedLateral = avoidance.HasBlocker ? offset + avoidance.SideStep : LaneOffset(person, halfWidth);
+            float wantedLateral = avoidance.HasBlocker ? offset + avoidance.SideStep
+                : person.Leader != 0 ? person.FriendLateral : LaneOffset(person, halfWidth);
             wantedLateral = Mathf.Clamp(wantedLateral, -halfWidth, halfWidth);
             person.Lateral = Mathf.MoveTowards(person.Lateral, wantedLateral, SideStepSpeed * dt);
 
@@ -487,6 +500,8 @@ namespace OneCity.Npc
                         if (other == index || !_grid.IsInCell(other, x, z))
                             continue;
                         ref readonly Pedestrian person = ref _people[other];
+                        if (AreFriends(self, person))
+                            continue;
                         AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
                             person.Position, person.Velocity, squeezedRadius, squeezedRadius, 0.5f, pace);
                     }
@@ -576,6 +591,11 @@ namespace OneCity.Npc
             if (person.IsFleeing)
             {
                 KeepRunning(ref person, node);
+                return;
+            }
+            if (person.Leader != 0)
+            {
+                FollowAroundCorner(ref person, node);
                 return;
             }
             person.RouteIndex++;
@@ -699,7 +719,7 @@ namespace OneCity.Npc
                 float distance = Mathf.Clamp(here - back, Mathf.Min(1f, length * 0.5f), length);
                 person.Target = Vector3.Lerp(a, b, distance / length) + right * (side * edge);
                 person.Facing = right * -side;
-                if (IsFreeToStand(person.Id, person.Target, 0.7f))
+                if (IsFreeToStand(person.Id, person.Target, 0.7f * BodySize))
                     break;
             }
         }

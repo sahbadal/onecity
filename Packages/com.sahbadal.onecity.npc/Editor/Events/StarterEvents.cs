@@ -49,6 +49,8 @@ namespace OneCity.Npc.Editor
             data.FindProperty("_crowd").floatValue = crowd;
             data.FindProperty("_allowsTalking").boolValue = allowsTalking;
             data.ApplyModifiedPropertiesWithoutUndo();
+            data.FindProperty("_extraPeople").intValue = eventName == "Festival" ? 40 : 0;
+            data.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.CreateAsset(created, path);
             return created;
         }

@@ -28,3 +28,9 @@
 - NPC Actions can have props and can be done while walking, so new activities need no code.
 - Setup window: sets up a whole city with one button, holds every setting, and finds and fixes problems.
 - Roads that have their footpaths built in work too: the part above the kerb becomes footpath.
+- Kinds of people: office workers, students, tourists and seniors, or your own, with their own pace, goals, day, characters and number of friends.
+- Friends and families walk together, wait for each other and chat.
+- The same character wears clothes in different colours.
+- People size, for cities that are built larger than life.
+- Events can bring extra people, make an area more or less popular, and follow the city clock every day.
+- Your own Animator Controller or finished prefabs can be used for characters.

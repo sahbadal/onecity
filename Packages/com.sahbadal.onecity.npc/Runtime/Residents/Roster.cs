@@ -19,15 +19,17 @@ namespace OneCity.Npc
         private readonly PedestrianSettings _settings;
         private readonly IReadOnlyList<MindModel> _minds;
         private readonly int _characterCount;
+        private readonly IReadOnlyList<GameObject> _characters;
         private readonly System.Random _random;
 
         public Roster(PathGraph graph, IReadOnlyList<Place> places, IReadOnlyList<int> placeNodes, PedestrianSettings settings,
-            IReadOnlyList<MindModel> minds, int characterCount, System.Random random)
+            IReadOnlyList<MindModel> minds, int characterCount, System.Random random, IReadOnlyList<GameObject> characters = null)
         {
             _graph = graph;
             _settings = settings;
             _minds = minds;
             _characterCount = characterCount;
+            _characters = characters;
             _random = random;
 
             for (int i = 0; i < places.Count; i++)
@@ -68,7 +70,7 @@ namespace OneCity.Npc
             float start = isAlwaysOpen ? DefaultWorkStart : type.OpenHour;
             float end = isAlwaysOpen ? DefaultWorkEnd : type.CloseHour;
 
-            Resident resident = Create(PickHome(node));
+            Resident resident = Create(PickHome(node), true);
             resident.Job = index;
             resident.JobName = place.name;
             // Arrives a little early and locks up a little late.
@@ -89,20 +91,62 @@ namespace OneCity.Npc
             return length;
         }
 
-        private Resident Create(int home)
+        private Resident Create(int home, bool isWorker = false)
         {
             float variation = _settings.HourVariation;
+            MindModel mind = PickMind(isWorker);
+            NpcMind kind = mind?.Source;
             return new Resident
             {
                 Name = PickName(),
-                Character = _random.Next(_characterCount),
+                Look = _random.Next(1, 1000000),
+                Character = PickCharacter(kind),
                 Home = home,
-                WakeHour = DayTime.Wrap(_settings.WakeHour + Between(-variation, variation)),
-                BedHour = DayTime.Wrap(_settings.BedHour + Between(-variation, variation)),
+                WakeHour = DayTime.Wrap(_settings.WakeHour + (kind != null ? kind.WakeShift : 0f) + Between(-variation, variation)),
+                BedHour = DayTime.Wrap(_settings.BedHour + (kind != null ? kind.BedShift : 0f) + Between(-variation, variation)),
                 Pace = Between(0f, 1f),
                 Lane = Between(0.15f, 0.95f),
-                Brain = _minds.Count > 0 ? new Brain(_minds[_random.Next(_minds.Count)], _random) : null
+                PaceFactor = kind != null ? kind.Pace : 1f,
+                Sociability = kind != null ? kind.Sociability : 1f,
+                GroupChance = kind != null ? kind.GroupChance : 0.25f,
+                Brain = mind != null ? new Brain(mind, _random) : null
             };
+        }
+
+        private MindModel PickMind(bool isWorker)
+        {
+            float total = 0f;
+            foreach (MindModel mind in _minds)
+                total += isWorker && !mind.Source.CanWork ? 0f : mind.Source.Share;
+            if (total <= 0f)
+                return _minds.Count > 0 ? _minds[_random.Next(_minds.Count)] : null;
+
+            float choice = Between(0f, total);
+            MindModel last = null;
+            foreach (MindModel mind in _minds)
+            {
+                if (mind.Source.Share <= 0f || (isWorker && !mind.Source.CanWork))
+                    continue;
+                last = mind;
+                choice -= mind.Source.Share;
+                if (choice < 0f)
+                    break;
+            }
+            return last;
+        }
+
+        private int PickCharacter(NpcMind kind)
+        {
+            if (kind != null && kind.Characters.Count > 0 && _characters != null)
+            {
+                GameObject wanted = kind.Characters[_random.Next(kind.Characters.Count)];
+                for (int i = 0; i < _characters.Count; i++)
+                {
+                    if (_characters[i] == wanted && wanted != null)
+                        return i;
+                }
+            }
+            return _random.Next(_characterCount);
         }
 
         private string PickName() =>

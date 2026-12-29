@@ -15,11 +15,12 @@ namespace OneCity.Npc.Editor
         private const string ReportName = "Report.txt";
 
         /// <summary>Makes the prefabs and puts them in the settings. Returns a short summary.</summary>
-        public static string Make(string folder, PedestrianSettings settings)
+        /// <param name="ownController">Your own Animator Controller instead of a generated one. Then no animation files are needed.</param>
+        public static string Make(string folder, PedestrianSettings settings, RuntimeAnimatorController ownController = null)
         {
             try
             {
-                return MakeAll(folder, settings);
+                return MakeAll(folder, settings, ownController);
             }
             finally
             {
@@ -27,7 +28,7 @@ namespace OneCity.Npc.Editor
             }
         }
 
-        private static string MakeAll(string folder, PedestrianSettings settings)
+        private static string MakeAll(string folder, PedestrianSettings settings, RuntimeAnimatorController ownController)
         {
             var characters = new List<string>();
             var animations = new Dictionary<string, string>();
@@ -37,7 +38,7 @@ namespace OneCity.Npc.Editor
                 throw new InvalidOperationException("No character was found in this folder. Add at least one model with a body (a skinned mesh).");
             foreach (string needed in new[] { AnimationNames.Idle, AnimationNames.Walk })
             {
-                if (!animations.ContainsKey(needed))
+                if (ownController == null && !animations.ContainsKey(needed))
                     throw new InvalidOperationException($"No '{needed}' animation was found. Add one with '{needed}' in its file name.");
             }
 
@@ -52,15 +53,7 @@ namespace OneCity.Npc.Editor
                 CharacterImporter.ImportCharacter(path, GetTextureFolder(folder, characterName));
             }
 
-            var report = new StringBuilder();
-            Dictionary<string, AnimationClip> clips = MakeClips(characters, animations, report);
-            WriteReport(folder, report);
-            if (clips == null)
-                throw new InvalidOperationException($"The characters do not move correctly with these animations. Details are in {folder}/{ReportName}.");
-
-            var firstCharacter = AssetDatabase.LoadAssetAtPath<GameObject>(characters[0]);
-            float walkSpeed = CharacterCheck.MeasureWalkSpeed(firstCharacter, clips[AnimationNames.Walk]);
-            AnimatorController controller = PedestrianAnimator.Create($"{folder}/Controllers/Pedestrian.controller", clips, walkSpeed);
+            RuntimeAnimatorController controller = ownController != null ? ownController : MakeController(folder, characters, animations);
             var prefabs = new List<GameObject>();
             int plainMaterials = 0;
             foreach (string path in characters)
@@ -76,17 +69,36 @@ namespace OneCity.Npc.Editor
             }
 
             Assign(settings, prefabs);
-            ReadAgain(controller, prefabs);
-            string summary = $"Made {prefabs.Count} characters with these animations: {string.Join(", ", clips.Keys)}.";
+            ReadAgain(ownController == null ? controller : null, prefabs);
+            string summary = ownController != null
+                ? $"Made {prefabs.Count} characters with your controller '{ownController.name}'."
+                : $"Made {prefabs.Count} characters with these animations: {string.Join(", ", animations.Keys)}.";
             return plainMaterials == 0 ? summary : $"{summary} {plainMaterials} materials have no picture; add one by hand in {folder}/Materials.";
+        }
+
+        private static AnimatorController MakeController(string folder, List<string> characters, Dictionary<string, string> animations)
+        {
+            var report = new StringBuilder();
+            Dictionary<string, AnimationClip> clips = MakeClips(characters, animations, report);
+            WriteReport(folder, report);
+            if (clips == null)
+                throw new InvalidOperationException($"The characters do not move correctly with these animations. Details are in {folder}/{ReportName}.");
+
+            var firstCharacter = AssetDatabase.LoadAssetAtPath<GameObject>(characters[0]);
+            float walkSpeed = CharacterCheck.MeasureWalkSpeed(firstCharacter, clips[AnimationNames.Walk]);
+            return PedestrianAnimator.Create($"{folder}/Controllers/Pedestrian.controller", clips, walkSpeed);
         }
 
         // Unity keeps a controller that a script has just built half finished in memory, and then nobody moves in Play mode.
         // Reading it back from the file puts that right.
-        private static void ReadAgain(AnimatorController controller, List<GameObject> prefabs)
+        private static void ReadAgain(RuntimeAnimatorController controller, List<GameObject> prefabs)
         {
-            Undo.ClearUndo(controller);
-            var paths = new List<string> { AssetDatabase.GetAssetPath(controller) };
+            var paths = new List<string>();
+            if (controller != null)
+            {
+                Undo.ClearUndo(controller);
+                paths.Add(AssetDatabase.GetAssetPath(controller));
+            }
             foreach (GameObject prefab in prefabs)
                 paths.Add(AssetDatabase.GetAssetPath(prefab));
             EditorUtility.UnloadUnusedAssetsImmediate();
@@ -163,7 +175,7 @@ namespace OneCity.Npc.Editor
             }
         }
 
-        private static GameObject CreatePrefab(string modelPath, string prefabPath, AnimatorController controller, CharacterMaterials materials)
+        private static GameObject CreatePrefab(string modelPath, string prefabPath, RuntimeAnimatorController controller, CharacterMaterials materials)
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);

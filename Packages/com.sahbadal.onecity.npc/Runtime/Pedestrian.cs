@@ -12,7 +12,8 @@ namespace OneCity.Npc
         Working,
         Talking,
         Watching,
-        Reacting
+        Reacting,
+        Accompanying
     }
 
     public struct Pedestrian
@@ -58,10 +59,13 @@ namespace OneCity.Npc
                 return $"{Event.Source.name}: {(Response.Animation.Length > 0 ? Response.Animation : "watching")}";
             if (IsOnDuty && Activity != PedestrianActivity.Working)
                 return "Going to work";
+            if (Leader != 0 && Activity == PedestrianActivity.Walking)
+                return "Walking with a friend";
             string action = Brain != null && Brain.HasPlan ? Brain.Mind.GetActionName(Brain.Plan[Brain.CurrentStep]) : null;
             switch (Activity)
             {
                 case PedestrianActivity.Talking: return "Talking";
+                case PedestrianActivity.Accompanying: return "With a friend";
                 case PedestrianActivity.Watching: return "Watching what is going on";
                 case PedestrianActivity.Working: return IsInside ? "Working inside" : "Working";
                 case PedestrianActivity.Waiting: return "Waiting in line";
@@ -79,11 +83,19 @@ namespace OneCity.Npc
 
         internal RunningEvent Event;
         internal RunningEvent PendingEvent;
+        internal RunningEvent GuestOf;
         internal CrowdBehaviour EventGoal;
         internal int EventNode;
         internal double EventTime;
         internal double NextEventCheck;
         internal float StaySeconds;
+        internal int Leader;
+        internal int LeaderIndex;
+        internal int Friends;
+        internal float FriendSide;
+        internal float FriendPace;
+        internal float FriendLateral;
+        internal Vector3 FriendSpot;
         internal double DoingUntil;
         internal ulong Noticed;
         internal ulong RanFrom;

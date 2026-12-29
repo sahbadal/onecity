@@ -14,12 +14,14 @@ namespace OneCity.Npc
         private readonly List<int> _queue = new List<int>();
         private readonly Vector3[] _workerSpots;
         private readonly int[] _sheltered;
+        private readonly float _size;
         private int _expected;
         private int _workersPresent;
 
-        public PlaceVisits(Place place, int node)
+        public PlaceVisits(Place place, int node, float size)
         {
             Type = place.Type;
+            _size = size;
             Node = node;
             SpotForward = place.GetSpotForward();
             QueueForward = place.GetQueueForward();
@@ -28,16 +30,16 @@ namespace OneCity.Npc
             _sheltered = new int[place.Type.Shelter == ShelterKind.None ? 0 : place.Type.ShelterRoom];
             _workerSpots = new Vector3[Mathf.Max(1, place.Type.Workers)];
             for (int i = 0; i < _workerSpots.Length; i++)
-                _workerSpots[i] = place.GetWorkerSpot(i);
+                _workerSpots[i] = place.GetWorkerSpot(i, size);
 
             _users = new int[place.Spots];
             _spots = new Vector3[place.Spots];
             for (int i = 0; i < _spots.Length; i++)
-                _spots[i] = place.GetSpot(i);
+                _spots[i] = place.GetSpot(i, size);
 
             _queueSpots = new Vector3[Mathf.Max(1, place.Type.QueueLength)];
             for (int i = 0; i < _queueSpots.Length; i++)
-                _queueSpots[i] = place.GetQueueSpot(i);
+                _queueSpots[i] = place.GetQueueSpot(i, size);
         }
 
         public PlaceType Type { get; }
@@ -79,7 +81,7 @@ namespace OneCity.Npc
         public Vector3 GetShelterSpot(int index)
         {
             const int perRow = 4;
-            const float spacing = 0.6f;
+            float spacing = 0.6f * _size;
             Vector3 front = (_spots[0] + _spots[_spots.Length - 1]) * 0.5f;
             if (Type.Shelter == ShelterKind.GoInside)
                 return front;

@@ -31,6 +31,44 @@ namespace OneCity.Npc
             }
         }
 
+        /// <summary>How many more people should be out because of the events now.</summary>
+        internal int ExtraPeople
+        {
+            get
+            {
+                int extra = 0;
+                foreach (RunningEvent running in _events)
+                    extra += running.Source.ExtraPeople;
+                return extra;
+            }
+        }
+
+        /// <summary>An event that still waits for people who come only for it, or null.</summary>
+        internal RunningEvent FindEventWithoutGuests() => _events.Find(running => running.Guests < running.Source.ExtraPeople);
+
+        /// <summary>This person has come out for the event and goes straight to it.</summary>
+        internal void Invite(int index, RunningEvent running)
+        {
+            ref Pedestrian person = ref _people[index];
+            person.GuestOf = running;
+            running.Guests++;
+            person.Noticed |= running.Bit;
+            person.PendingEvent = running;
+            person.EventTime = _time;
+        }
+
+        /// <summary>How popular the local events make this point. 1 = as always.</summary>
+        internal float GetEventCrowd(Vector3 position)
+        {
+            float crowd = 1f;
+            foreach (RunningEvent running in _events)
+            {
+                if (!running.Source.IsEverywhere && running.Reaches(position, 1f))
+                    crowd *= running.Source.Crowd;
+            }
+            return crowd;
+        }
+
         /// <param name="seconds">0 = until it is stopped.</param>
         internal RunningEvent StartEvent(CrowdEvent source, Vector3 position, float seconds)
         {
@@ -56,6 +94,8 @@ namespace OneCity.Npc
             {
                 _people[i].Noticed &= ~running.Bit;
                 _people[i].RanFrom &= ~running.Bit;
+                if (_people[i].GuestOf == running)
+                    _people[i].GuestOf = null;
                 if (_people[i].Event == running)
                     _people[i].EventTime = _time + _random.NextDouble() * ComeBackSeconds;
             }
@@ -72,13 +112,16 @@ namespace OneCity.Npc
 
         private void FindGatherNodes(RunningEvent running)
         {
-            float reach = running.Source.IsEverywhere ? GatherDistance : Mathf.Min(GatherDistance, running.Source.Radius);
+            // A larger crowd needs a larger circle.
+            float reach = GatherDistance + Mathf.Sqrt(running.Source.ExtraPeople) * 1.5f;
+            if (!running.Source.IsEverywhere)
+                reach = Mathf.Min(reach, running.Source.Radius);
             for (int node = 0; node < _graph.NodeCount; node++)
             {
                 if (Vector3.Distance(_graph.GetPosition(node), running.Position) <= reach && FindFootpathFrom(node) >= 0)
                     running.Nodes.Add(node);
             }
-            running.RoomLeft = running.Nodes.Count * PeoplePerGatherNode;
+            running.RoomLeft = running.Nodes.Count == 0 ? 0 : Mathf.Max(running.Nodes.Count * PeoplePerGatherNode, running.Source.ExtraPeople);
         }
 
         // A neighbour that is not on the other side of the road, or -1.
@@ -167,7 +210,7 @@ namespace OneCity.Npc
                 return;
 
             person.PendingEvent = null;
-            CrowdEvent.Response response = running.PickResponse(_random);
+            CrowdEvent.Response response = person.GuestOf == running ? running.PickGuestResponse(_random) : running.PickResponse(_random);
             if (response != null)
                 Respond(index, running, response);
         }
@@ -193,6 +236,9 @@ namespace OneCity.Npc
             person.ReactionCount++;
             if (!running.Source.AllowsTalking || behaviour != CrowdBehaviour.CarryOn)
                 StopTalking(ref person);
+            // Friends go through the rain together, but in danger everybody acts alone.
+            if (behaviour != CrowdBehaviour.CarryOn)
+                LeaveFriends(ref person);
 
             switch (behaviour)
             {
