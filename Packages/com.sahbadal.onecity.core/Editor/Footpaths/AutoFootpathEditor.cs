@@ -47,6 +47,26 @@ namespace OneCity.Core.Editor
             }
         }
 
+        /// <summary>
+        /// For city kits whose roads have footpaths built in. If no footpath is known but such roads are found,
+        /// they are chosen in the settings. Returns true if that was done.
+        /// </summary>
+        public static bool ChooseRoadsWithFootpath(AutoFootpath settings)
+        {
+            if (!CityReader.HasFootpathInRoad(settings))
+                return false;
+            var data = new SerializedObject(settings);
+            data.FindProperty("_roadWithFootpath").FindPropertyRelative("_names").stringValue = settings.Road.Names;
+            SerializedProperty chosen = data.FindProperty("_roadWithFootpath").FindPropertyRelative("_materials");
+            foreach (Material material in settings.Road.Materials)
+            {
+                chosen.arraySize++;
+                chosen.GetArrayElementAtIndex(chosen.arraySize - 1).objectReferenceValue = material;
+            }
+            data.ApplyModifiedProperties();
+            return true;
+        }
+
         public override void OnInspectorGUI()
         {
             DrawDefaultInspector();

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OneCity.Core;
+using OneCity.Core.Editor;
 using UnityEditor;
 using UnityEngine;
 
@@ -9,12 +10,16 @@ namespace OneCity.Npc.Editor
     public static class PlaceFinder
     {
         private const float MaxPathDistance = 8f;
+        // Smaller things are not shops but, for example, a "Coffee Shop Chair".
+        private const float MinShopSize = 1.5f;
         internal const string ParentName = "Places";
 
         /// <summary>Returns a short summary. Places that already exist are left as they are.</summary>
         public static string Find(PathNetwork network, IReadOnlyList<PlaceType> types)
         {
             HashSet<Transform> known = FindKnown(out Transform parent);
+            var settings = network.GetComponent<AutoFootpath>();
+            SurfaceSorter sorter = settings != null ? new SurfaceSorter(settings) : null;
             var counts = new Dictionary<PlaceType, int>();
             int tooFar = 0;
             foreach (Transform transform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID))
@@ -23,6 +28,8 @@ namespace OneCity.Npc.Editor
                 if (type == null || known.Contains(transform) || IsInsideMatch(transform, type) || IsGroup(transform, type))
                     continue;
                 if (transform.GetComponentInParent<Place>() != null || !TryGetBounds(transform, out Bounds bounds))
+                    continue;
+                if (IsSurface(transform, sorter) || (type.WorkInside && Mathf.Max(bounds.size.x, bounds.size.z) < MinShopSize))
                     continue;
                 if (!TryCreate(network, transform, bounds, type, ref parent))
                 {
@@ -108,6 +115,11 @@ namespace OneCity.Npc.Editor
             gameObject.AddComponent<Place>().Set(type, layout.Spots, source);
             Undo.RegisterCreatedObjectUndo(gameObject, "Find Places");
         }
+
+        // A piece of road called "Road Lane Bus Stop" is not the bus stop itself.
+        private static bool IsSurface(Transform transform, SurfaceSorter sorter) =>
+            sorter != null && transform.TryGetComponent(out MeshRenderer renderer)
+            && sorter.Sort(transform.gameObject, renderer.sharedMaterial) != SurfaceKind.Other;
 
         private static PlaceType FindType(Transform transform, IReadOnlyList<PlaceType> types)
         {

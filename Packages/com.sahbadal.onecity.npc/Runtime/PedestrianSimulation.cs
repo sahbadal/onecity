@@ -473,6 +473,8 @@ namespace OneCity.Npc
             float pace = GetPace(self);
             // Shoulder to shoulder in a jam. Without this, a crowded corner could lock up for good.
             float squeezedRadius = _radius * Mathf.Lerp(1f, SqueezedSize, GetSqueeze(self));
+            // Two flower pots with a small gap in the only way through: brushing past them is better than standing there.
+            float fixedSize = Mathf.Lerp(1f, SqueezedSize, GetSqueeze(self));
 
             int cellX = _grid.ToCell(self.Position.x);
             int cellZ = _grid.ToCell(self.Position.z);
@@ -495,7 +497,7 @@ namespace OneCity.Npc
                             continue;
                         ref readonly Obstacle obstacle = ref _fixedObstacles[other];
                         AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
-                            obstacle.Position, Vector3.zero, _radius, obstacle.Radius, 1f, pace);
+                            obstacle.Position, Vector3.zero, squeezedRadius, obstacle.Radius * fixedSize, 1f, pace);
                     }
                 }
             }

@@ -27,3 +27,4 @@
 - Activities: people eat, drink, shop, take photos, make calls and look at their phones, also while walking. They carry what they bought.
 - NPC Actions can have props and can be done while walking, so new activities need no code.
 - Setup window: sets up a whole city with one button, holds every setting, and finds and fixes problems.
+- Roads that have their footpaths built in work too: the part above the kerb becomes footpath.

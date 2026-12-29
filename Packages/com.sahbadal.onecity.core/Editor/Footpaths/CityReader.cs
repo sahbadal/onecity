@@ -12,8 +12,8 @@ namespace OneCity.Core.Editor
         public static CityGeometry Read(AutoFootpath settings, Action<string, float> progress)
         {
             var city = new CityGeometry();
-            var footpath = new Matcher(settings.Footpath);
-            var road = new Matcher(settings.Road);
+            var sorter = new SurfaceSorter(settings);
+            var mixed = new List<Vector3>();
             HashSet<Renderer> lowDetail = FindLowDetailRenderers();
             MeshRenderer[] renderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID);
 
@@ -34,21 +34,65 @@ namespace OneCity.Core.Editor
                 for (int s = 0; s < subMeshes; s++)
                 {
                     Material material = materials.Length == 0 ? null : materials[Mathf.Min(s, materials.Length - 1)];
-                    targets[s] = footpath.Matches(renderer.gameObject, material) ? city.Footpath
-                        : road.Matches(renderer.gameObject, material) ? city.Road
+                    SurfaceKind kind = IsPost(renderer.bounds) ? SurfaceKind.Other : sorter.Sort(renderer.gameObject, material);
+                    targets[s] = kind == SurfaceKind.Footpath ? city.Footpath
+                        : kind == SurfaceKind.Road ? city.Road
+                        : kind == SurfaceKind.RoadAndFootpath ? mixed
                         : city.Obstacles;
                 }
                 AddTriangles(filter.sharedMesh, filter.transform.localToWorldMatrix, targets);
+                if (mixed.Count == 0)
+                    continue;
+                MixedSurface.Split(mixed, city);
+                mixed.Clear();
             }
 
-            string[] doorWords = Matcher.Split(settings.DoorNames);
+            string[] doorWords = SurfaceSorter.Matcher.Split(settings.DoorNames);
             foreach (Transform transform in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID))
             {
-                if (Matcher.ContainsAny(transform.name, doorWords))
+                if (SurfaceSorter.Matcher.ContainsAny(transform.name, doorWords))
                     city.Doors.Add(transform.position);
             }
             return city;
         }
+
+        /// <summary>True if the roads seem to have their footpaths built in. Looks at a few of the largest pieces.</summary>
+        public static bool HasFootpathInRoad(AutoFootpath settings)
+        {
+            const int enough = 24;
+            var sorter = new SurfaceSorter(settings);
+            HashSet<Renderer> lowDetail = FindLowDetailRenderers();
+            var roads = new List<MeshRenderer>();
+            foreach (MeshRenderer renderer in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID))
+            {
+                if (renderer.enabled && !lowDetail.Contains(renderer) && !CanMove(renderer) && !IsPost(renderer.bounds)
+                    && Array.Exists(renderer.sharedMaterials, material => sorter.Sort(renderer.gameObject, material) == SurfaceKind.Road))
+                {
+                    roads.Add(renderer);
+                }
+            }
+            roads.Sort((a, b) => (b.bounds.size.x * b.bounds.size.z).CompareTo(a.bounds.size.x * a.bounds.size.z));
+
+            int mixed = 0;
+            int looked = Mathf.Min(enough, roads.Count);
+            for (int i = 0; i < looked; i++)
+            {
+                if (!roads[i].TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null)
+                    continue;
+                var triangles = new List<Vector3>();
+                var targets = new List<Vector3>[filter.sharedMesh.subMeshCount];
+                for (int s = 0; s < targets.Length; s++)
+                    targets[s] = triangles;
+                AddTriangles(filter.sharedMesh, filter.transform.localToWorldMatrix, targets);
+                if (MixedSurface.HasFootpath(triangles))
+                    mixed++;
+            }
+            return mixed * 3 > looked;
+        }
+
+        // "Street Light" and "Road Sign" are not streets or roads.
+        private static bool IsPost(Bounds bounds) =>
+            bounds.size.y > 1f && bounds.size.y > Mathf.Max(bounds.size.x, bounds.size.z) * 0.7f;
 
         private static HashSet<Renderer> FindLowDetailRenderers()
         {
@@ -87,47 +131,6 @@ namespace OneCity.Core.Editor
                 data[0].GetIndices(indices, s);
                 for (int i = 0; i < indices.Length; i++)
                     targets[s].Add(toWorld.MultiplyPoint3x4(vertices[indices[i]]));
-            }
-        }
-
-        private readonly struct Matcher
-        {
-            private readonly string[] _words;
-            private readonly HashSet<Material> _materials;
-            private readonly int _layers;
-
-            public Matcher(SurfaceFilter filter)
-            {
-                _words = Split(filter.Names);
-                _materials = new HashSet<Material>(filter.Materials);
-                _materials.Remove(null);
-                _layers = filter.Layers.value;
-            }
-
-            public bool Matches(GameObject gameObject, Material material) =>
-                (_layers & (1 << gameObject.layer)) != 0
-                || (material != null && (_materials.Contains(material) || ContainsAny(material.name, _words)))
-                || ContainsAny(gameObject.name, _words);
-
-            public static string[] Split(string words)
-            {
-                var result = new List<string>();
-                foreach (string word in words.Split(','))
-                {
-                    if (word.Trim().Length > 0)
-                        result.Add(word.Trim());
-                }
-                return result.ToArray();
-            }
-
-            public static bool ContainsAny(string text, string[] words)
-            {
-                foreach (string word in words)
-                {
-                    if (text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
-                        return true;
-                }
-                return false;
             }
         }
     }

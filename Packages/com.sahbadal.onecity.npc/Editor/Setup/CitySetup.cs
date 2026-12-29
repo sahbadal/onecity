@@ -36,6 +36,8 @@ namespace OneCity.Npc.Editor
         private const string EventsName = "City Events";
         private const int MinCrowd = 10;
         private const int MaxCrowd = 1500;
+        private const float RoadWidthStep = 4f;
+        private const float WidestRoad = 24f;
 
         public static CityWorld World => Object.FindFirstObjectByType<CityWorld>();
         public static PathNetwork Network => Object.FindFirstObjectByType<PathNetwork>();
@@ -54,7 +56,7 @@ namespace OneCity.Npc.Editor
                 bool isNewCity = World == null;
                 PathNetwork network = GetOrCreateNetwork();
                 if (network.LinkCount == 0)
-                    report.Add($"Footpaths: {AutoFootpathEditor.Generate(network.GetComponent<AutoFootpath>())}");
+                    report.Add(GenerateFootpaths(network));
                 else
                     report.Add($"Footpaths: kept the {network.LinkCount} paths that are there.");
 
@@ -83,6 +85,49 @@ namespace OneCity.Npc.Editor
                 Undo.CollapseUndoOperations(group);
                 EditorSceneManager.MarkAllScenesDirty();
             }
+        }
+
+        /// <summary>Makes the footpaths, also for roads that have them built in and for wide roads. Returns a short summary.</summary>
+        public static string GenerateFootpaths(PathNetwork network)
+        {
+            var settings = network.GetComponent<AutoFootpath>();
+            string summary;
+            try
+            {
+                summary = AutoFootpathEditor.Generate(settings);
+            }
+            catch (InvalidOperationException) when (AutoFootpathEditor.ChooseRoadsWithFootpath(settings))
+            {
+                summary = AutoFootpathEditor.Generate(settings) + " They are the raised edges of your roads.";
+            }
+
+            // Separate parts mostly mean that the roads are too wide for a crossing.
+            int parts = network.BuildGraph().ComponentCount;
+            float width = settings.MaxRoadWidth;
+            for (float wider = width + RoadWidthStep; parts > 1 && wider <= WidestRoad; wider += RoadWidthStep)
+            {
+                SetMaxRoadWidth(settings, wider);
+                string widerSummary = AutoFootpathEditor.Generate(settings);
+                int widerParts = network.BuildGraph().ComponentCount;
+                if (widerParts >= parts)
+                    continue;
+                parts = widerParts;
+                width = wider;
+                summary = $"{widerSummary} Crossings are made over roads of up to {wider:0} m.";
+            }
+            if (settings.MaxRoadWidth > width)
+            {
+                SetMaxRoadWidth(settings, width);
+                AutoFootpathEditor.Generate(settings);
+            }
+            return $"Footpaths: {summary}";
+        }
+
+        private static void SetMaxRoadWidth(AutoFootpath settings, float width)
+        {
+            var data = new SerializedObject(settings);
+            data.FindProperty("_maxRoadWidth").floatValue = width;
+            data.ApplyModifiedProperties();
         }
 
         /// <summary>The settings folder that the scene uses, or the one that a new setup would use.</summary>

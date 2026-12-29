@@ -160,7 +160,7 @@ namespace OneCity.Npc.Editor
             }
 
             if (_problem != null)
-                EditorGUILayout.HelpBox($"{_problem} Open 'What is what' above and choose which materials are footpath.", MessageType.Error);
+                EditorGUILayout.HelpBox($"{_problem} Open 'What is what' above and choose what is Footpath. If road and footpath are one piece, choose Road And Footpath.", MessageType.Error);
             foreach (string line in _report)
                 EditorGUILayout.HelpBox(line, MessageType.None);
             if (_report.Count > 0 && _problem == null && GUILayout.Button("Check for problems"))
@@ -169,12 +169,15 @@ namespace OneCity.Npc.Editor
 
         private void DrawSurfaces()
         {
-            int footpaths = _surfaces.Count(SurfaceList.Kind.Footpath);
-            int roads = _surfaces.Count(SurfaceList.Kind.Road);
-            _showsSurfaces = EditorGUILayout.Foldout(_showsSurfaces || footpaths == 0,
-                $"What is what: {footpaths} footpath and {roads} road materials", true);
-            if (footpaths == 0)
-                EditorGUILayout.HelpBox("No footpath was recognised by name. Choose the footpath material in this list. 'Show' selects its objects in the scene.", MessageType.Warning);
+            int footpaths = _surfaces.Count(SurfaceKind.Footpath);
+            int mixed = _surfaces.Count(SurfaceKind.RoadAndFootpath);
+            int roads = _surfaces.Count(SurfaceKind.Road);
+            _showsSurfaces = EditorGUILayout.Foldout(_showsSurfaces || footpaths + mixed + roads == 0,
+                $"What is what: {footpaths} footpath, {roads} road and {mixed} road-with-footpath materials", true);
+            if (footpaths + mixed + roads == 0)
+                EditorGUILayout.HelpBox("No footpath or road was recognised by name. Choose them in this list. 'Show' selects the objects in the scene.", MessageType.Warning);
+            else if (footpaths + mixed == 0)
+                EditorGUILayout.HelpBox("No footpath was recognised by name. The setup will look for raised edges along the roads. If that is not right, choose the footpath in this list.", MessageType.Info);
             if (!_showsSurfaces)
                 return;
 
@@ -187,7 +190,7 @@ namespace OneCity.Npc.Editor
                     EditorGUILayout.LabelField(new GUIContent(surface.Material.name, $"{surface.Objects.Count} objects"), GUILayout.MinWidth(120f));
                     if (GUILayout.Button("Show", GUILayout.Width(50f)))
                         ShowInScene(surface.Objects);
-                    var kind = (SurfaceList.Kind)EditorGUILayout.EnumPopup(surface.Kind, GUILayout.Width(90f));
+                    var kind = (SurfaceKind)EditorGUILayout.EnumPopup(surface.Kind, GUILayout.Width(140f));
                     if (kind == surface.Kind)
                         continue;
                     SurfaceList.Surface chosen = surface;
@@ -200,8 +203,7 @@ namespace OneCity.Npc.Editor
 
         private void RebuildFootpaths()
         {
-            PathNetwork network = CitySetup.GetOrCreateNetwork();
-            _report = new List<string> { $"Footpaths: {AutoFootpathEditor.Generate(network.GetComponent<AutoFootpath>())}" };
+            _report = new List<string> { CitySetup.GenerateFootpaths(CitySetup.GetOrCreateNetwork()) };
         }
 
         private static AutoFootpath FindFootpathSettings()

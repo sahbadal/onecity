@@ -17,6 +17,9 @@ namespace OneCity.Core
         [Tooltip("Optional. Helps to place crossings where one long footpath runs along both sides of a road.")]
         [SerializeField] private SurfaceFilter _road = new SurfaceFilter(RoadNames);
 
+        [Tooltip("Pieces that are a road with its footpaths in one. What lies a kerb higher than the road is footpath.")]
+        [SerializeField] private SurfaceFilter _roadWithFootpath = new SurfaceFilter();
+
         [Tooltip("Words in the names of objects where people may enter and leave, separated by commas.")]
         [SerializeField] private string _doorNames = "door, entrance";
 
@@ -31,6 +34,7 @@ namespace OneCity.Core
 
         public SurfaceFilter Footpath => _footpath;
         public SurfaceFilter Road => _road;
+        public SurfaceFilter RoadWithFootpath => _roadWithFootpath;
         public string DoorNames => _doorNames;
         public float MaxRoadWidth => _maxRoadWidth;
         public float EntranceSpacing => _entranceSpacing;
