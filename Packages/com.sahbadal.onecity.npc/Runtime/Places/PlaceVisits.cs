@@ -61,6 +61,17 @@ namespace OneCity.Npc
         public void Arrive(int person) => _queue.Add(person);
         public int GetQueuePosition(int person) => _queue.IndexOf(person);
 
+        /// <summary>Someone else who uses this place now, or 0.</summary>
+        public int FindOtherUser(int person)
+        {
+            foreach (int user in _users)
+            {
+                if (user != Free && user != person)
+                    return user;
+            }
+            return Free;
+        }
+
         public bool TryTakeSpot(int person, out int spot)
         {
             spot = -1;

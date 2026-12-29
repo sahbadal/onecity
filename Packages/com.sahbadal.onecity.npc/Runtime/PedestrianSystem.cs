@@ -127,8 +127,8 @@ namespace OneCity.Npc
             for (int i = 0; i < _bodies.Count; i++)
             {
                 string animation = _simulation.GetAnimation(i, out bool isSitting);
-                UpdateAttention(i, obstacles, ref animation);
-                _bodies[i].Show(_simulation[i], animation, isSitting);
+                bool isGreeting = UpdateAttention(i, obstacles);
+                _bodies[i].Show(_simulation[i], animation, isSitting, isGreeting);
             }
         }
 
@@ -243,21 +243,22 @@ namespace OneCity.Npc
 
         private void OnAlarm(CrowdAlarm alarm) => Alarm(alarm.transform.position, alarm.Radius, alarm.Seconds);
 
-        private void UpdateAttention(int index, IReadOnlyList<CrowdObstacle> obstacles, ref string animation)
+        // Turns the head where it should look. Returns true while the person greets the player.
+        private bool UpdateAttention(int index, IReadOnlyList<CrowdObstacle> obstacles)
         {
             PedestrianBody body = _bodies[index];
             ref readonly Pedestrian person = ref _simulation[index];
             if (_simulation.TryGetLookTarget(index, out Vector3 target))
             {
                 body.LookAt(true, target + Vector3.up * 1.5f);
-                return;
+                return false;
             }
 
             CrowdObstacle nearest = FindNearest(person.Position, obstacles);
             if (nearest == null || person.IsInside)
             {
                 body.LookAt(false, default);
-                return;
+                return false;
             }
 
             float time = Time.time;
@@ -265,8 +266,7 @@ namespace OneCity.Npc
             if (body.Attention.Update(person, player, time, Time.deltaTime))
                 PlayerGreeted?.Invoke(body, person.Resident);
             body.LookAt(body.Attention.IsLooking(time), player);
-            if (body.Attention.IsGreeting(time))
-                animation = "Greet";
+            return body.Attention.IsGreeting(time);
         }
 
         private static CrowdObstacle FindNearest(Vector3 position, IReadOnlyList<CrowdObstacle> obstacles)

@@ -16,6 +16,7 @@ namespace OneCity.Dev.Editor
         private const string SceneFolder = "Assets/Dev/Scenes";
         private const string SettingsFolder = "Assets/Dev/Settings";
         private const string MaterialFolder = "Assets/Dev/Materials";
+        private const string CharacterFolder = "Assets/Dev/Characters";
 
         private const int BlocksPerSide = 3;
         private const float BlockSize = 18f;
@@ -136,6 +137,29 @@ namespace OneCity.Dev.Editor
 
         [MenuItem("Tools/OneCity Dev/Build Scene 07 - Reactions")]
         private static void BuildReactionsScene() => BuildLivingCity("07_Reactions", $"{SettingsFolder}/Reactions", true, true);
+
+        [MenuItem("Tools/OneCity Dev/Build Scene 08 - Characters")]
+        private static void BuildCharactersScene()
+        {
+            if (!AssetDatabase.IsValidFolder(CharacterFolder))
+            {
+                EditorUtility.DisplayDialog("No characters", $"Put characters and animations in {CharacterFolder} first.", "OK");
+                return;
+            }
+
+            string folder = $"{SettingsFolder}/Characters";
+            var settings = SettingsAssets.LoadOrCreate<PedestrianSettings>(folder);
+            Debug.Log($"[OneCity] {CharacterMaker.Make(CharacterFolder, settings)}");
+
+            // Full characters are drawn at every distance until the crowd rendering step, so fewer people for now.
+            var data = new SerializedObject(settings);
+            data.FindProperty("_maxPedestrians").intValue = 80;
+            data.FindProperty("_minSpeed").floatValue = 0.9f;
+            data.FindProperty("_maxSpeed").floatValue = 1.35f;
+            data.FindProperty("_talkativeness").floatValue = 0.5f;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            BuildLivingCity("08_Characters", folder, true, true);
+        }
 
         private static void BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals, bool hasPlayer = false)
         {

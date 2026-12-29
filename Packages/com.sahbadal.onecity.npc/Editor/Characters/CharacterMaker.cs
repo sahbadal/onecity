@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+namespace OneCity.Npc.Editor
+{
+    /// <summary>Turns a folder of character and animation files into ready pedestrians.</summary>
+    public static class CharacterMaker
+    {
+        private const string AnimationFolder = "Animations";
+        private const string ReportName = "Report.txt";
+
+        /// <summary>Makes the prefabs and puts them in the settings. Returns a short summary.</summary>
+        public static string Make(string folder, PedestrianSettings settings)
+        {
+            try
+            {
+                return MakeAll(folder, settings);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+        }
+
+        private static string MakeAll(string folder, PedestrianSettings settings)
+        {
+            var characters = new List<string>();
+            var animations = new Dictionary<string, string>();
+            FindFiles(folder, characters, animations);
+
+            if (characters.Count == 0)
+                throw new InvalidOperationException("No character was found in this folder. Add at least one model with a body (a skinned mesh).");
+            foreach (string needed in new[] { AnimationNames.Idle, AnimationNames.Walk })
+            {
+                if (!animations.ContainsKey(needed))
+                    throw new InvalidOperationException($"No '{needed}' animation was found. Add one with '{needed}' in its file name.");
+            }
+
+            foreach (string part in new[] { "Controllers", "Prefabs", "Materials", "Textures" })
+                Directory.CreateDirectory($"{folder}/{part}");
+            AssetDatabase.Refresh();
+
+            foreach (string path in characters)
+            {
+                string characterName = Path.GetFileNameWithoutExtension(path);
+                EditorUtility.DisplayProgressBar("OneCity Characters", $"Reading {characterName}", 0.2f);
+                CharacterImporter.ImportCharacter(path, GetTextureFolder(folder, characterName));
+            }
+
+            var report = new StringBuilder();
+            Dictionary<string, AnimationClip> clips = MakeClips(characters, animations, report);
+            WriteReport(folder, report);
+            if (clips == null)
+                throw new InvalidOperationException($"The characters do not move correctly with these animations. Details are in {folder}/{ReportName}.");
+
+            var firstCharacter = AssetDatabase.LoadAssetAtPath<GameObject>(characters[0]);
+            float walkSpeed = CharacterCheck.MeasureWalkSpeed(firstCharacter, clips[AnimationNames.Walk]);
+            AnimatorController controller = PedestrianAnimator.Create($"{folder}/Controllers/Pedestrian.controller", clips, walkSpeed);
+            var prefabs = new List<GameObject>();
+            int plainMaterials = 0;
+            foreach (string path in characters)
+            {
+                string characterName = Path.GetFileNameWithoutExtension(path);
+                EditorUtility.DisplayProgressBar("OneCity Characters", $"Character: {characterName}", 0.8f);
+                string materialFolder = $"{folder}/Materials/{characterName}";
+                Directory.CreateDirectory(materialFolder);
+                AssetDatabase.Refresh();
+                var materials = new CharacterMaterials(path, materialFolder, GetTextureFolder(folder, characterName));
+                prefabs.Add(CreatePrefab(path, $"{folder}/Prefabs/{characterName}.prefab", controller, materials));
+                plainMaterials += materials.PlainCount;
+            }
+
+            Assign(settings, prefabs);
+            string summary = $"Made {prefabs.Count} characters with these animations: {string.Join(", ", clips.Keys)}.";
+            return plainMaterials == 0 ? summary : $"{summary} {plainMaterials} materials have no picture; add one by hand in {folder}/Materials.";
+        }
+
+        // Returns null if a character does not move correctly with them.
+        private static Dictionary<string, AnimationClip> MakeClips(List<string> characters, Dictionary<string, string> animations, StringBuilder report)
+        {
+            var clips = new Dictionary<string, AnimationClip>();
+            foreach (KeyValuePair<string, string> pair in animations)
+            {
+                EditorUtility.DisplayProgressBar("OneCity Characters", $"Animation: {pair.Key}", 0.3f + 0.4f * clips.Count / animations.Count);
+                clips.Add(pair.Key, CharacterImporter.ImportAnimation(pair.Value, pair.Key));
+            }
+            report.AppendLine($"Animations: {string.Join(", ", clips.Keys)}");
+            return AreHealthy(characters, clips, report) ? clips : null;
+        }
+
+        private static bool AreHealthy(List<string> characters, Dictionary<string, AnimationClip> clips, StringBuilder report)
+        {
+            bool isHealthy = true;
+            foreach (string path in characters)
+            {
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (!model.TryGetComponent(out Animator animator) || animator.avatar == null || !animator.avatar.isHuman)
+                    throw new InvalidOperationException($"'{model.name}' has no usable human skeleton. In Mixamo, download it again in T-pose.");
+                isHealthy &= CharacterCheck.IsHealthy(model, clips, report);
+            }
+            return isHealthy;
+        }
+
+        private static string GetTextureFolder(string folder, string characterName) => $"{folder}/Textures/{characterName}";
+
+        private static void WriteReport(string folder, StringBuilder report)
+        {
+            File.WriteAllText($"{folder}/{ReportName}", report.ToString());
+            AssetDatabase.Refresh();
+        }
+
+        private static void FindFiles(string folder, List<string> characters, Dictionary<string, string> animations)
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:Model", new[] { folder }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (model == null)
+                    continue;
+                // An animation downloaded together with a body is still an animation.
+                bool isAnimation = path.StartsWith($"{folder}/{AnimationFolder}/", StringComparison.OrdinalIgnoreCase);
+                if (!isAnimation && CharacterImporter.HasBody(model))
+                {
+                    characters.Add(path);
+                    continue;
+                }
+
+                string meaning = AnimationNames.Guess(Path.GetFileNameWithoutExtension(path));
+                if (meaning.Length > 0 && !animations.ContainsKey(meaning))
+                    animations.Add(meaning, path);
+            }
+        }
+
+        private static GameObject CreatePrefab(string modelPath, string prefabPath, AnimatorController controller, CharacterMaterials materials)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            try
+            {
+                var animator = instance.GetComponent<Animator>();
+                animator.runtimeAnimatorController = controller;
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.CullCompletely;
+                instance.AddComponent<PedestrianBody>();
+
+                foreach (SkinnedMeshRenderer renderer in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    Material[] slots = renderer.sharedMaterials;
+                    for (int i = 0; i < slots.Length; i++)
+                        slots[i] = materials.Copy(slots[i]);
+                    renderer.sharedMaterials = slots;
+                }
+
+                return PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(instance);
+            }
+        }
+
+        private static void Assign(PedestrianSettings settings, List<GameObject> prefabs)
+        {
+            var data = new SerializedObject(settings);
+            SerializedProperty list = data.FindProperty("_characters");
+            list.arraySize = prefabs.Count;
+            for (int i = 0; i < prefabs.Count; i++)
+                list.GetArrayElementAtIndex(i).objectReferenceValue = prefabs[i];
+            data.ApplyModifiedProperties();
+            AssetDatabase.SaveAssets();
+        }
+    }
+}

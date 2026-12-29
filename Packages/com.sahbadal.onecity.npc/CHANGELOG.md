@@ -18,3 +18,4 @@
 - Crowd Alarm: people run away from danger or watch it from a distance, then carry on.
 - People look at the player and greet someone who comes close. `PlayerGreeted` lets a dialogue system take over.
 - Hurry makes everybody faster and less talkative, for example in the rain.
+- Character Maker: turns a folder of characters and animations into ready pedestrians.

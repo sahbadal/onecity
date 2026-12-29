@@ -153,9 +153,23 @@ namespace OneCity.Npc
             target = person.DangerPosition;
             if (person.Activity == PedestrianActivity.Watching)
                 return true;
+            if (person.Activity == PedestrianActivity.UsingPlace && person.Place >= 0 && _places[person.Place].Type.IsSeat)
+                return TryLookAtNeighbour(person, out target);
             if (person.Talk == null)
                 return false;
             return TryFindPosition(person, person.Talk.Speaker == person.Id ? person.Talk.Listener : person.Talk.Speaker, out target);
+        }
+
+        // People on the same bench turn to each other now and then.
+        private bool TryLookAtNeighbour(in Pedestrian person, out Vector3 target)
+        {
+            const double lookSeconds = 4d;
+            target = default;
+            if (((int)(_time / lookSeconds) + person.Id) % 3 != 0)
+                return false;
+
+            int neighbour = _places[person.Place].FindOtherUser(person.Id);
+            return neighbour != 0 && TryFindPosition(person, neighbour, out target);
         }
 
         private bool TryFindPosition(in Pedestrian near, int id, out Vector3 position)
@@ -371,7 +385,8 @@ namespace OneCity.Npc
             wantedLateral = Mathf.Clamp(wantedLateral, -halfWidth, halfWidth);
             person.Lateral = Mathf.MoveTowards(person.Lateral, wantedLateral, SideStepSpeed * dt);
 
-            Vector3 steerPoint = a + along * Mathf.Min(distance + SteerDistance, length + 0.1f) + right * person.Lateral;
+            // Always aims ahead, also past the end of the path. Aiming only sideways could pin someone against a lamp post.
+            Vector3 steerPoint = a + along * (distance + SteerDistance) + right * person.Lateral;
             Vector3 direction = Flat(steerPoint - person.Position).normalized;
             float speedLimit = avoidance.SpeedLimit;
             speedLimit = Mathf.Max(speedLimit, SqueezeSpeed * GetSqueeze(person));
@@ -399,7 +414,7 @@ namespace OneCity.Npc
             position.y = Mathf.Lerp(a.y, b.y, newDistance / length);
             person.Position = position;
 
-            bool stuck = newDistance - distance < 0.2f * dt && avoidance.HasBlocker;
+            bool stuck = newDistance - distance < 0.2f * dt;
             // Calms down slowly, so that someone who squeezes through a jam also gets out of it.
             person.BlockedTime = stuck ? person.BlockedTime + dt : Mathf.Max(0f, person.BlockedTime - dt * 0.4f);
 

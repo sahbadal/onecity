@@ -42,7 +42,7 @@ namespace OneCity.Npc
 
         public void Release(PedestrianBody body)
         {
-            body.ResetAnimation();
+            body.ResetAttention();
             body.gameObject.SetActive(false);
             _free[body.CharacterIndex].Push(body);
         }

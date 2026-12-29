@@ -74,8 +74,21 @@ namespace OneCity.Npc
                 return false;
             if (_time < person.TalkAgainAt || _graph.IsCrossing(person.From, person.To) || UsableHalfWidth(person.From, person.To) < MinRoomToTalk)
                 return false;
-            return Vector3.Distance(person.Position, _graph.GetPosition(person.From)) > ClearOfCorner
-                && Vector3.Distance(person.Position, _graph.GetPosition(person.To)) > ClearOfCorner;
+            return IsClearOfCorner(person.Position, person.From) && IsClearOfCorner(person.Position, person.To);
+        }
+
+        // Many points only divide a straight footpath, and nobody is in the way there.
+        private bool IsClearOfCorner(Vector3 position, int node) =>
+            IsStraight(node) || Vector3.Distance(position, _graph.GetPosition(node)) > ClearOfCorner;
+
+        private bool IsStraight(int node)
+        {
+            if (_graph.Degree(node) != 2)
+                return false;
+            Vector3 middle = _graph.GetPosition(node);
+            Vector3 a = (_graph.GetPosition(_graph.GetNeighbour(node, 0)) - middle).normalized;
+            Vector3 b = (_graph.GetPosition(_graph.GetNeighbour(node, 1)) - middle).normalized;
+            return Vector3.Dot(a, b) < -0.9f;
         }
 
         // The group stands at the edge of the footpath, so that others can still pass.

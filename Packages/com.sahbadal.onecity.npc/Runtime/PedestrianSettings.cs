@@ -20,8 +20,8 @@ namespace OneCity.Npc
 
         [Header("Walking")]
         [SerializeField] private WalkingSide _walkingSide = WalkingSide.Left;
-        [SerializeField, Min(0.1f)] private float _minSpeed = 1f;
-        [SerializeField, Min(0.1f)] private float _maxSpeed = 1.6f;
+        [SerializeField, Min(0.1f)] private float _minSpeed = 0.9f;
+        [SerializeField, Min(0.1f)] private float _maxSpeed = 1.35f;
         [SerializeField, Range(0.1f, 1f)] private float _bodyRadius = 0.25f;
 
         [Header("Goals")]
@@ -42,7 +42,7 @@ namespace OneCity.Npc
 
         [Header("Talking")]
         [Tooltip("How readily people stop for a chat when they meet. 0 = never.")]
-        [SerializeField, Range(0f, 1f)] private float _talkativeness = 0.4f;
+        [SerializeField, Range(0f, 1f)] private float _talkativeness = 0.5f;
         [SerializeField, Min(1f)] private float _minTalkSeconds = 10f;
         [SerializeField, Min(1f)] private float _maxTalkSeconds = 40f;
         [SerializeField, Range(2, 6)] private int _maxTalkGroup = 4;
