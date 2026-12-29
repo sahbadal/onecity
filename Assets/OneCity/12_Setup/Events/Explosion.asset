@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 438aac671ef753642b3ea6da64674b31, type: 3}
+  m_Name: Explosion
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.CrowdEvent
+  _radius: 30
+  _seconds: 6
+  _importance: 9
+  _reactionSeconds: 0.7
+  _crowd: 1
+  _allowsTalking: 0
+  _responses:
+  - Behaviour: 1
+    Share: 55
+    Pace: 1
+    Animation: 
+    MinSeconds: 0
+    MaxSeconds: 0
+    Props: []
+    Sounds: []
+    SoundChance: 0.5
+  - Behaviour: 2
+    Share: 20
+    Pace: 1
+    Animation: Scared
+    MinSeconds: 4
+    MaxSeconds: 8
+    Props: []
+    Sounds: []
+    SoundChance: 0.5
+  - Behaviour: 2
+    Share: 25
+    Pace: 1
+    Animation: Hide
+    MinSeconds: 6
+    MaxSeconds: 12
+    Props: []
+    Sounds: []
+    SoundChance: 0.5

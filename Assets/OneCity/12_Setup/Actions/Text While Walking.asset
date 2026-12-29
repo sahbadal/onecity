@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 204fcca4d2d9f134e86f50cedc6f6efc, type: 3}
+  m_Name: Text While Walking
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.NpcAction
+  _requires: []
+  _gives:
+  - UpToDate
+  _usesUp: []
+  _place: {fileID: 0}
+  _minSeconds: 10
+  _maxSeconds: 15
+  _animation: 
+  _props:
+  - {fileID: 3722811674295002474, guid: 5df17430170c04f40840879538b2c0b9, type: 3}
+  _whileWalking: 1
+  _effort: 20
+  _needChanges:
+  - Need: News
+    Change: -1

@@ -9,21 +9,12 @@ namespace OneCity.Npc.Editor
     public static class PlaceFinder
     {
         private const float MaxPathDistance = 8f;
-        private const string ParentName = "Places";
+        internal const string ParentName = "Places";
 
         /// <summary>Returns a short summary. Places that already exist are left as they are.</summary>
         public static string Find(PathNetwork network, IReadOnlyList<PlaceType> types)
         {
-            var known = new HashSet<Transform>();
-            Transform parent = null;
-            foreach (Place place in Object.FindObjectsByType<Place>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            {
-                if (place.Source == null)
-                    continue;
-                known.Add(place.Source);
-                parent = place.transform.parent;
-            }
-
+            HashSet<Transform> known = FindKnown(out Transform parent);
             var counts = new Dictionary<PlaceType, int>();
             int tooFar = 0;
             foreach (Transform transform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID))
@@ -33,27 +24,69 @@ namespace OneCity.Npc.Editor
                     continue;
                 if (transform.GetComponentInParent<Place>() != null || !TryGetBounds(transform, out Bounds bounds))
                     continue;
-
-                float yaw = transform.eulerAngles.y;
-                Vector3 centre = transform.position + Quaternion.Euler(0f, yaw, 0f) * bounds.center;
-                float reach = MaxPathDistance + Mathf.Max(bounds.extents.x, bounds.extents.z);
-                if (!TryFindPath(network, centre, reach, out Vector3 path))
+                if (!TryCreate(network, transform, bounds, type, ref parent))
                 {
                     tooFar++;
                     continue;
                 }
-
-                if (parent == null)
-                {
-                    parent = new GameObject(ParentName).transform;
-                    Undo.RegisterCreatedObjectUndo(parent.gameObject, "Find Places");
-                }
-                Create(parent, transform, type, PlaceLayout.Create(bounds, transform.position, yaw, path, type));
                 counts.TryGetValue(type, out int count);
                 counts[type] = count + 1;
             }
 
             return Describe(counts, tooFar);
+        }
+
+        /// <summary>Makes these city objects places of one kind, whatever their names are. Returns a short summary.</summary>
+        public static string Add(PathNetwork network, PlaceType type, IReadOnlyList<GameObject> objects)
+        {
+            HashSet<Transform> known = FindKnown(out Transform parent);
+            var counts = new Dictionary<PlaceType, int>();
+            int tooFar = 0;
+            foreach (GameObject item in objects)
+            {
+                if (known.Contains(item.transform) || !TryGetBounds(item.transform, out Bounds bounds))
+                    continue;
+                if (!TryCreate(network, item.transform, bounds, type, ref parent))
+                {
+                    tooFar++;
+                    continue;
+                }
+                counts.TryGetValue(type, out int count);
+                counts[type] = count + 1;
+            }
+            return Describe(counts, tooFar);
+        }
+
+        private static HashSet<Transform> FindKnown(out Transform parent)
+        {
+            var known = new HashSet<Transform>();
+            parent = null;
+            foreach (Place place in Object.FindObjectsByType<Place>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (place.Source == null)
+                    continue;
+                known.Add(place.Source);
+                parent = place.transform.parent;
+            }
+            return known;
+        }
+
+        // Returns false if no footpath is near.
+        private static bool TryCreate(PathNetwork network, Transform source, Bounds bounds, PlaceType type, ref Transform parent)
+        {
+            float yaw = source.eulerAngles.y;
+            Vector3 centre = source.position + Quaternion.Euler(0f, yaw, 0f) * bounds.center;
+            float reach = MaxPathDistance + Mathf.Max(bounds.extents.x, bounds.extents.z);
+            if (!TryFindPath(network, centre, reach, out Vector3 path))
+                return false;
+
+            if (parent == null)
+            {
+                parent = new GameObject(ParentName).transform;
+                Undo.RegisterCreatedObjectUndo(parent.gameObject, "Find Places");
+            }
+            Create(parent, source, type, PlaceLayout.Create(bounds, source.position, yaw, path, type));
+            return true;
         }
 
         private static string Describe(Dictionary<PlaceType, int> counts, int tooFar)
@@ -136,7 +169,7 @@ namespace OneCity.Npc.Editor
             return found;
         }
 
-        private static bool TryFindPath(PathNetwork network, Vector3 position, float maxDistance, out Vector3 nearest)
+        internal static bool TryFindPath(PathNetwork network, Vector3 position, float maxDistance, out Vector3 nearest)
         {
             nearest = default;
             float best = maxDistance;

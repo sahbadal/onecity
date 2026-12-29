@@ -76,8 +76,22 @@ namespace OneCity.Npc.Editor
             }
 
             Assign(settings, prefabs);
+            ReadAgain(controller, prefabs);
             string summary = $"Made {prefabs.Count} characters with these animations: {string.Join(", ", clips.Keys)}.";
             return plainMaterials == 0 ? summary : $"{summary} {plainMaterials} materials have no picture; add one by hand in {folder}/Materials.";
+        }
+
+        // Unity keeps a controller that a script has just built half finished in memory, and then nobody moves in Play mode.
+        // Reading it back from the file puts that right.
+        private static void ReadAgain(AnimatorController controller, List<GameObject> prefabs)
+        {
+            Undo.ClearUndo(controller);
+            var paths = new List<string> { AssetDatabase.GetAssetPath(controller) };
+            foreach (GameObject prefab in prefabs)
+                paths.Add(AssetDatabase.GetAssetPath(prefab));
+            EditorUtility.UnloadUnusedAssetsImmediate();
+            foreach (string path in paths)
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
         }
 
         // Returns null if a character does not move correctly with them.

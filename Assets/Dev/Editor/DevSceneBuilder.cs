@@ -189,13 +189,7 @@ namespace OneCity.Dev.Editor
             foreach (CrowdEvent crowdEvent in StarterEvents.LoadOrCreate($"{folder}/Events"))
             {
                 AddSounds(crowdEvent);
-                var cityEvent = new GameObject(crowdEvent.name).AddComponent<CityEvent>();
-                var data = new SerializedObject(cityEvent);
-                data.FindProperty("_event").objectReferenceValue = crowdEvent;
-                GameObject effect = DevEffects.Create(crowdEvent.name, cityEvent.transform, GetMaterial);
-                effect.SetActive(false);
-                data.FindProperty("_effect").objectReferenceValue = effect;
-                data.ApplyModifiedPropertiesWithoutUndo();
+                CitySetup.AddEvent(crowdEvent);
             }
             Scene scene = SceneManager.GetActiveScene();
             EditorSceneManager.SaveScene(scene, scene.path);
@@ -215,12 +209,26 @@ namespace OneCity.Dev.Editor
             AssetDatabase.SaveAssets();
         }
 
-        private static bool BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals, bool hasPlayer = false, bool canWalk = false)
+        [MenuItem("Tools/OneCity Dev/Build Scene 12 - Empty city for Setup")]
+        private static void BuildSetupScene()
         {
-            if (!TryStartScene(sceneName, new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
-                return false;
+            if (!TryStartScene("12_Setup", new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
+                return;
+            Transform root = CreateDemoCity(out WarpedCity city);
+            AddColliders(root);
+            WarpedCity.Prop stall = city.Props.Find(prop => prop.Name == "Food Stall");
+            Vector3 street = stall.Position + stall.Rotation * new Vector3(0f, 0f, -1.8f);
+            GameObject player = CreateWalkingPlayer(new Vector3(street.x, street.y + 0.2f, street.z));
+            // The Setup window adds this, as it would for any player.
+            Object.DestroyImmediate(player.GetComponent<CrowdObstacle>());
+            new GameObject("Hud").AddComponent<CrowdView>();
+            EditorSceneManager.SaveScene(scene, path);
+            CitySetupWindow.Open();
+        }
 
-            var city = new WarpedCity();
+        private static Transform CreateDemoCity(out WarpedCity city)
+        {
+            city = new WarpedCity();
             Transform root = CreateWarpedCity(city);
             var propMaterials = new Dictionary<string, Material>
             {
@@ -237,7 +245,15 @@ namespace OneCity.Dev.Editor
                 AddBox(root, prop.Name, propMaterials[prop.Name], prop.Position, prop.Size);
                 root.GetChild(root.childCount - 1).rotation = prop.Rotation;
             }
+            return root;
+        }
 
+        private static bool BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals, bool hasPlayer = false, bool canWalk = false)
+        {
+            if (!TryStartScene(sceneName, new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
+                return false;
+
+            Transform root = CreateDemoCity(out WarpedCity city);
             var network = new GameObject("Path Network").AddComponent<PathNetwork>();
             AutoFootpathEditor.Generate(network.gameObject.AddComponent<AutoFootpath>());
 
@@ -297,7 +313,7 @@ namespace OneCity.Dev.Editor
             Camera.main.transform.SetPositionAndRotation(view, Quaternion.LookRotation(street - view));
         }
 
-        private static void CreateWalkingPlayer(Vector3 position)
+        private static GameObject CreateWalkingPlayer(Vector3 position)
         {
             var player = new GameObject("Player");
             player.transform.position = position;
@@ -315,6 +331,7 @@ namespace OneCity.Dev.Editor
             body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
             body.transform.localScale = new Vector3(0.5f, 0.9f, 0.5f);
             body.GetComponent<Renderer>().sharedMaterial = GetMaterial("Player", new Color(0.9f, 0.2f, 0.2f));
+            return player;
         }
 
         private static void CreatePlayer(Vector3 position)

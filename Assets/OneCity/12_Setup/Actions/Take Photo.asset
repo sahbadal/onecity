@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 204fcca4d2d9f134e86f50cedc6f6efc, type: 3}
+  m_Name: Take Photo
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.NpcAction
+  _requires: []
+  _gives:
+  - Amused
+  _usesUp: []
+  _place: {fileID: 0}
+  _minSeconds: 6
+  _maxSeconds: 9
+  _animation: Photo
+  _props:
+  - {fileID: 2280602187862745306, guid: 91635a7fc24617849917d7c18c6f8cad, type: 3}
+  _whileWalking: 0
+  _effort: 45
+  _needChanges:
+  - Need: Boredom
+    Change: -0.5

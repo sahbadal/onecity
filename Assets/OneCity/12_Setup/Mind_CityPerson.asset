@@ -1,0 +1,83 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4860c10f7be4834408cbb94b45d94267, type: 3}
+  m_Name: Mind_CityPerson
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.NpcMind
+  _needs:
+  - Name: Hunger
+    HoursToFull: 8
+  - Name: Tiredness
+    HoursToFull: 6
+  - Name: Boredom
+    HoursToFull: 5
+  - Name: Thirst
+    HoursToFull: 7
+  - Name: News
+    HoursToFull: 4
+  _goals:
+  - Name: Eat
+    Need: Hunger
+    Wants: Fed
+    StartsAt: 0.5
+    Importance: 1.3
+  - Name: Rest
+    Need: Tiredness
+    Wants: Rested
+    StartsAt: 0.6
+    Importance: 1
+  - Name: Have Fun
+    Need: Boredom
+    Wants: Amused
+    StartsAt: 0.5
+    Importance: 0.8
+  - Name: Drink
+    Need: Thirst
+    Wants: Refreshed
+    StartsAt: 0.6
+    Importance: 1.1
+  - Name: Stay Up To Date
+    Need: News
+    Wants: UpToDate
+    StartsAt: 0.5
+    Importance: 0.75
+  _actions:
+  - {fileID: 11400000, guid: 0729494b56e57f04bb3cef1d2dfa7add, type: 2}
+  - {fileID: 11400000, guid: bf2cf072c020c814cbf0c9ada4cbf7cb, type: 2}
+  - {fileID: 11400000, guid: 18065edb239f1f740bfba610996e01fa, type: 2}
+  - {fileID: 11400000, guid: ba30252b1e99a5547a771795414df3fe, type: 2}
+  - {fileID: 11400000, guid: d62efd4cb2a52e248a0d7d2e008833cf, type: 2}
+  - {fileID: 11400000, guid: e1b94a547c593424abab14749bc115e1, type: 2}
+  - {fileID: 11400000, guid: 80018e9977489b5428ebf0384caf1839, type: 2}
+  - {fileID: 11400000, guid: 705ffdf3980b2c745bb461deafe7fbe1, type: 2}
+  - {fileID: 11400000, guid: 1afde56c10b45bd46b089c38dc17c64b, type: 2}
+  - {fileID: 11400000, guid: 70d39318f9f56454cba3feb846f227e8, type: 2}
+  - {fileID: 11400000, guid: bbb2f771707c8734090dc6f531995dd7, type: 2}
+  - {fileID: 11400000, guid: 9389d42990b2be8418abf1ab1ce20d6a, type: 2}
+  - {fileID: 11400000, guid: bd992f5c6e21f6b4c8e0a542bd5c7588, type: 2}
+  - {fileID: 11400000, guid: 9f767ff9f8bc24a4c849240418856eec, type: 2}
+  - {fileID: 11400000, guid: fa3fff99f640f8d469001728a0faf923, type: 2}
+  - {fileID: 11400000, guid: 38d8cf4043418d748b57b72cd8db0063, type: 2}
+  _startFacts:
+  - Fact: HasMoney
+    Chance: 0.8
+  _heldItems:
+  - Fact: HasFood
+    Props:
+    - {fileID: 7189348759573974756, guid: d774d79b059732e4b88a39a8aa73ad60, type: 3}
+  - Fact: HasDrink
+    Props:
+    - {fileID: 7326362606886836186, guid: 68959f8b7f45d6d40b26adf53b00f143, type: 3}
+  - Fact: HasBag
+    Props:
+    - {fileID: 2395350719213225757, guid: 63941aa3307afe44f95a7f674c44a95e, type: 3}
+    - {fileID: 440815061978773349, guid: 5c0e9451e819ff04cbb8ad88bec60b80, type: 3}
+  _talkSatisfies: Boredom

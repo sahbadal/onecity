@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 204fcca4d2d9f134e86f50cedc6f6efc, type: 3}
+  m_Name: Drink
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.NpcAction
+  _requires:
+  - HasDrink
+  _gives:
+  - Refreshed
+  _usesUp:
+  - HasDrink
+  _place: {fileID: 0}
+  _minSeconds: 9
+  _maxSeconds: 13.5
+  _animation: Drink
+  _props:
+  - {fileID: 7326362606886836186, guid: 68959f8b7f45d6d40b26adf53b00f143, type: 3}
+  _whileWalking: 0
+  _effort: 5
+  _needChanges:
+  - Need: Thirst
+    Change: -1

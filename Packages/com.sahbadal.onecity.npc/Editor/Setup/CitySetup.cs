@@ -1,0 +1,400 @@
+using System;
+using System.Collections.Generic;
+using OneCity.Core;
+using OneCity.Core.Editor;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace OneCity.Npc.Editor
+{
+    public enum CrowdLevel
+    {
+        Quiet,
+        Normal,
+        Busy,
+        Packed
+    }
+
+    /// <summary>What to add to the open scene.</summary>
+    [Serializable]
+    public sealed class SetupOptions
+    {
+        public string Folder = "";
+        public CrowdLevel Crowd = CrowdLevel.Normal;
+        public bool AddGoals = true;
+        public bool AddPlaces = true;
+        public bool AddEvents = true;
+        public bool MarkPlayer = true;
+    }
+
+    /// <summary>Everything the Setup window does, also for use from your own editor scripts. Whatever the scene already has is kept.</summary>
+    public static class CitySetup
+    {
+        private const string NetworkName = "Path Network";
+        private const string EventsName = "City Events";
+        private const int MinCrowd = 10;
+        private const int MaxCrowd = 1500;
+
+        public static CityWorld World => Object.FindFirstObjectByType<CityWorld>();
+        public static PathNetwork Network => Object.FindFirstObjectByType<PathNetwork>();
+        public static PedestrianSystem Pedestrians => Object.FindFirstObjectByType<PedestrianSystem>();
+
+        /// <summary>Sets up the open scene in one go. Returns what was done, one line per step.</summary>
+        /// <exception cref="InvalidOperationException">No footpath was found. The message says what to do.</exception>
+        public static List<string> Run(SetupOptions options)
+        {
+            var report = new List<string>();
+            Undo.IncrementCurrentGroup();
+            Undo.SetCurrentGroupName("Set Up City");
+            int group = Undo.GetCurrentGroup();
+            try
+            {
+                bool isNewCity = World == null;
+                PathNetwork network = GetOrCreateNetwork();
+                if (network.LinkCount == 0)
+                    report.Add($"Footpaths: {AutoFootpathEditor.Generate(network.GetComponent<AutoFootpath>())}");
+                else
+                    report.Add($"Footpaths: kept the {network.LinkCount} paths that are there.");
+
+                string folder = GetFolder(options.Folder);
+                GetOrCreateWorld(folder);
+                PedestrianSystem pedestrians = GetOrCreatePedestrians(folder);
+                report.Add(isNewCity ? "City: clock, population and people were added." : "City: kept the clock and population that are there.");
+
+                if (isNewCity)
+                    report.Add($"Crowd: {SetCrowd(options.Crowd)} people at the busiest time.");
+                if (options.AddGoals && GetSettings(pedestrians).Minds.Count == 0)
+                {
+                    PedestrianSystemEditor.AddStarterMind(pedestrians);
+                    report.Add("Goals: people eat, drink, rest, shop, talk and use their phones.");
+                }
+                if (options.AddPlaces)
+                    report.Add($"Places: {PedestrianSystemEditor.FindPlaces(pedestrians)}");
+                if (options.AddEvents)
+                    report.Add(AddStarterEvents(folder));
+                if (options.MarkPlayer)
+                    report.Add(MarkPlayer());
+                return report;
+            }
+            finally
+            {
+                Undo.CollapseUndoOperations(group);
+                EditorSceneManager.MarkAllScenesDirty();
+            }
+        }
+
+        /// <summary>The settings folder that the scene uses, or the one that a new setup would use.</summary>
+        public static string GetFolder(string wanted = "")
+        {
+            PedestrianSettings settings = GetSettings(Pedestrians);
+            if (settings != null)
+                return GetFolderOf(settings);
+            if (!string.IsNullOrWhiteSpace(wanted))
+                return wanted.Trim().TrimEnd('/');
+            // Each scene gets its own, so that changing one city does not change another.
+            string sceneName = EditorSceneManager.GetActiveScene().name;
+            return string.IsNullOrEmpty(sceneName) ? SettingsAssets.DefaultFolder : $"Assets/OneCity/{sceneName}";
+        }
+
+        public static string GetFolderOf(Object asset)
+        {
+            string path = AssetDatabase.GetAssetPath(asset);
+            return string.IsNullOrEmpty(path) ? SettingsAssets.DefaultFolder : path.Substring(0, path.LastIndexOf('/'));
+        }
+
+        public static PedestrianSettings GetSettings(PedestrianSystem pedestrians) => pedestrians == null
+            ? null
+            : new SerializedObject(pedestrians).FindProperty("_settings").objectReferenceValue as PedestrianSettings;
+
+        public static PathNetwork GetOrCreateNetwork()
+        {
+            PathNetwork network = Network;
+            if (network == null)
+            {
+                network = new GameObject(NetworkName).AddComponent<PathNetwork>();
+                Undo.RegisterCreatedObjectUndo(network.gameObject, "Create Path Network");
+            }
+            if (network.GetComponent<AutoFootpath>() == null)
+                Undo.AddComponent<AutoFootpath>(network.gameObject);
+            return network;
+        }
+
+        public static CityWorld GetOrCreateWorld(string folder)
+        {
+            CityWorld world = World;
+            if (world == null)
+                return CityWorldCreator.Create(folder);
+
+            var data = new SerializedObject(world);
+            Fill<CityTimeSettings>(data.FindProperty("_timeSettings"), folder);
+            Fill<PopulationProfile>(data.FindProperty("_populationProfile"), folder);
+            data.ApplyModifiedProperties();
+            return world;
+        }
+
+        public static PedestrianSystem GetOrCreatePedestrians(string folder)
+        {
+            PedestrianSystem pedestrians = Pedestrians;
+            if (pedestrians == null)
+                return PedestrianSystemCreator.Create(Network, folder);
+
+            var data = new SerializedObject(pedestrians);
+            Fill<PedestrianSettings>(data.FindProperty("_settings"), folder);
+            SerializedProperty network = data.FindProperty("_network");
+            if (network.objectReferenceValue == null)
+                network.objectReferenceValue = Network;
+            data.ApplyModifiedProperties();
+            return pedestrians;
+        }
+
+        /// <summary>Fits the number of people to the size of the city. Returns that number.</summary>
+        public static int SetCrowd(CrowdLevel level)
+        {
+            int people = SuggestCrowd(level, MeasurePaths(Network));
+            SetCrowd(people);
+            return people;
+        }
+
+        public static void SetCrowd(int people)
+        {
+            PopulationProfile profile = World != null ? World.PopulationProfile : null;
+            if (profile != null)
+            {
+                Undo.RecordObject(profile, "Set Crowd");
+                profile.MaxPopulation = people;
+                EditorUtility.SetDirty(profile);
+            }
+
+            PedestrianSettings settings = GetSettings(Pedestrians);
+            if (settings == null || settings.MaxPedestrians >= people)
+                return;
+            var data = new SerializedObject(settings);
+            data.FindProperty("_maxPedestrians").intValue = people;
+            data.ApplyModifiedProperties();
+        }
+
+        internal static int SuggestCrowd(CrowdLevel level, float metresOfPath)
+        {
+            float metresPerPerson = level == CrowdLevel.Quiet ? 25f : level == CrowdLevel.Normal ? 12f : level == CrowdLevel.Busy ? 6f : 3f;
+            return Mathf.Clamp(Mathf.RoundToInt(metresOfPath / metresPerPerson / 5f) * 5, MinCrowd, MaxCrowd);
+        }
+
+        public static float MeasurePaths(PathNetwork network)
+        {
+            float metres = 0f;
+            for (int i = 0; network != null && i < network.LinkCount; i++)
+            {
+                PathNetwork.Link link = network.GetLink(i);
+                if (!link.IsCrossing)
+                    metres += Vector3.Distance(network.GetPosition(link.A), network.GetPosition(link.B));
+            }
+            return metres;
+        }
+
+        /// <summary>Adds rain, an explosion and a festival, ready to be started.</summary>
+        public static string AddStarterEvents(string folder)
+        {
+            var known = new HashSet<CrowdEvent>();
+            foreach (CityEvent cityEvent in FindEvents())
+            {
+                known.Add(cityEvent.Event);
+                AddEffect(cityEvent);
+            }
+
+            int added = 0;
+            foreach (CrowdEvent crowdEvent in StarterEvents.LoadOrCreate($"{folder}/Events"))
+            {
+                if (known.Contains(crowdEvent))
+                    continue;
+                AddEvent(crowdEvent);
+                added++;
+            }
+            return added == 0 ? "Events: kept those that are there." : $"Events: added {added}. Start them from the Events page while the game runs, or from your game.";
+        }
+
+        public static CityEvent[] FindEvents() => Object.FindObjectsByType<CityEvent>(FindObjectsInactive.Include, FindObjectsSortMode.InstanceID);
+
+        /// <summary>Puts an event in the middle of the footpaths. Move it to where it should happen.</summary>
+        public static CityEvent AddEvent(CrowdEvent crowdEvent)
+        {
+            GameObject parent = GameObject.Find(EventsName);
+            if (parent == null)
+            {
+                parent = new GameObject(EventsName);
+                Undo.RegisterCreatedObjectUndo(parent, "Add City Event");
+            }
+
+            var gameObject = new GameObject(crowdEvent.name);
+            gameObject.transform.SetParent(parent.transform, false);
+            gameObject.transform.position = FindMiddle(Network);
+            var cityEvent = gameObject.AddComponent<CityEvent>();
+            var data = new SerializedObject(cityEvent);
+            data.FindProperty("_event").objectReferenceValue = crowdEvent;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            AddEffect(cityEvent);
+            Undo.RegisterCreatedObjectUndo(gameObject, "Add City Event");
+            return cityEvent;
+        }
+
+        // Something to see, unless the event already has it.
+        private static void AddEffect(CityEvent cityEvent)
+        {
+            var data = new SerializedObject(cityEvent);
+            SerializedProperty effect = data.FindProperty("_effect");
+            if (cityEvent.Event == null || effect.objectReferenceValue != null)
+                return;
+            GameObject created = EventEffects.Create(cityEvent.Event.name, cityEvent.transform, $"{GetFolderOf(cityEvent.Event)}/Effects");
+            if (created == null)
+                return;
+            Undo.RegisterCreatedObjectUndo(created, "Add Event Effect");
+            effect.objectReferenceValue = created;
+            data.ApplyModifiedProperties();
+        }
+
+        /// <summary>A few metres in front of the player, to try an event there.</summary>
+        public static Vector3 FindSpotAhead(float distance)
+        {
+            Transform view = Camera.main != null ? Camera.main.transform : null;
+            if (view == null)
+                return FindMiddle(Network);
+            var player = Object.FindFirstObjectByType<CrowdObstacle>();
+            Vector3 ahead = new Vector3(view.forward.x, 0f, view.forward.z).normalized;
+            return (player != null ? player.transform.position : view.position) + ahead * distance;
+        }
+
+        /// <summary>Makes people walk around the player, look and greet. Works for normal and VR players.</summary>
+        public static string MarkPlayer()
+        {
+            if (Object.FindFirstObjectByType<CrowdObstacle>() != null)
+                return "Player: people already react to it.";
+            GameObject player = FindPlayer();
+            if (player == null)
+                return "Player: none found. Add a Crowd Obstacle to your player, so that people walk around it.";
+            Undo.AddComponent<CrowdObstacle>(player);
+            return $"Player: people walk around '{player.name}', look at it and greet it.";
+        }
+
+        // In VR the camera moves with the head, so it is where the player really is.
+        private static GameObject FindPlayer()
+        {
+            GameObject tagged = GameObject.FindWithTag("Player");
+            if (tagged != null)
+                return tagged;
+            var controller = Object.FindFirstObjectByType<CharacterController>();
+            if (controller != null)
+                return controller.gameObject;
+            return Camera.main != null ? Camera.main.gameObject : null;
+        }
+
+        /// <summary>Takes everything of OneCity out of the scene. Settings files stay.</summary>
+        public static int RemoveFromScene()
+        {
+            Undo.IncrementCurrentGroup();
+            Undo.SetCurrentGroupName("Remove OneCity");
+            int group = Undo.GetCurrentGroup();
+            var objects = new HashSet<GameObject>();
+            AddOwners<CityWorld>(objects);
+            AddOwners<PathNetwork>(objects);
+            AddOwners<PedestrianSystem>(objects);
+            AddOwners<CityEvent>(objects);
+            AddOwners<CrowdAlarm>(objects);
+            AddOwners<CrowdZone>(objects);
+            AddOwners<Place>(objects);
+
+            int removed = 0;
+            foreach (GameObject item in objects)
+            {
+                if (item == null)
+                    continue;
+                if (item.TryGetComponent(out CityEvent cityEvent))
+                    RemoveEffect(cityEvent);
+                // An object that also has other things on it, such as a shop model, only loses our components.
+                if (HasOtherParts(item))
+                    RemoveComponents(item);
+                else
+                    Undo.DestroyObjectImmediate(item);
+                removed++;
+            }
+            foreach (CrowdObstacle obstacle in Object.FindObjectsByType<CrowdObstacle>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                Undo.DestroyObjectImmediate(obstacle);
+            foreach (string parentName in new[] { EventsName, PlaceFinder.ParentName })
+            {
+                GameObject parent = GameObject.Find(parentName);
+                if (parent != null && parent.transform.childCount == 0 && !HasOtherParts(parent))
+                    Undo.DestroyObjectImmediate(parent);
+            }
+            Undo.CollapseUndoOperations(group);
+            EditorSceneManager.MarkAllScenesDirty();
+            return removed;
+        }
+
+        // Only the simple effect that the setup made. Effects of the game stay.
+        private static void RemoveEffect(CityEvent cityEvent)
+        {
+            var effect = new SerializedObject(cityEvent).FindProperty("_effect").objectReferenceValue as GameObject;
+            if (effect != null && effect.transform.parent == cityEvent.transform && EventEffects.IsOurs(effect))
+                Undo.DestroyObjectImmediate(effect);
+        }
+
+        private static void AddOwners<T>(HashSet<GameObject> objects) where T : Component
+        {
+            foreach (T component in Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                objects.Add(component.gameObject);
+        }
+
+        private static bool HasOtherParts(GameObject item)
+        {
+            if (item.transform.childCount > 0)
+                return true;
+            foreach (Component component in item.GetComponents<Component>())
+            {
+                if (component != null && !(component is Transform) && !IsOurs(component))
+                    return true;
+            }
+            return false;
+        }
+
+        private static void RemoveComponents(GameObject item)
+        {
+            // Backwards, because Auto Footpath needs the Path Network that was added before it.
+            Component[] components = item.GetComponents<Component>();
+            for (int i = components.Length - 1; i >= 0; i--)
+            {
+                if (components[i] != null && IsOurs(components[i]))
+                    Undo.DestroyObjectImmediate(components[i]);
+            }
+        }
+
+        private static bool IsOurs(Component component)
+        {
+            string space = component.GetType().Namespace;
+            return space == "OneCity.Core" || space == "OneCity.Npc";
+        }
+
+        private static Vector3 FindMiddle(PathNetwork network)
+        {
+            if (network == null || network.NodeCount == 0)
+                return Vector3.zero;
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < network.NodeCount; i++)
+                sum += network.GetPosition(i);
+            Vector3 middle = sum / network.NodeCount;
+
+            Vector3 nearest = network.GetPosition(0);
+            for (int i = 1; i < network.NodeCount; i++)
+            {
+                if ((network.GetPosition(i) - middle).sqrMagnitude < (nearest - middle).sqrMagnitude)
+                    nearest = network.GetPosition(i);
+            }
+            return nearest;
+        }
+
+        private static void Fill<T>(SerializedProperty property, string folder) where T : ScriptableObject
+        {
+            if (property.objectReferenceValue == null)
+                property.objectReferenceValue = SettingsAssets.LoadOrCreate<T>(folder);
+        }
+    }
+}

@@ -73,9 +73,10 @@ namespace OneCity.Dev
                 cityEvent.StopEvent();
                 return;
             }
-            if (!cityEvent.Event.IsEverywhere)
-                cityEvent.transform.position = FindAhead(9f);
-            cityEvent.StartEvent();
+            if (cityEvent.Event.IsEverywhere)
+                cityEvent.StartEvent();
+            else
+                cityEvent.StartEventAt(FindAhead(9f));
         }
 
         private Vector3 FindAhead(float distance)
@@ -100,8 +101,11 @@ namespace OneCity.Dev
 
         private void OnGUI()
         {
-            if (_pedestrians == null || _pedestrians.Count == 0)
+            if (_pedestrians == null)
+            {
+                GUI.Box(new Rect(10, 85, 330, 45), "This city is empty.\nStop, then use Window > OneCity > Setup.");
                 return;
+            }
 
             GUI.Box(new Rect(10, 85, 260, 165 + _events.Length * 16),
                 $"Drawn: {_pedestrians.DrawnCount} of {_pedestrians.Count}, full detail: {_pedestrians.FullDetailCount}\n"

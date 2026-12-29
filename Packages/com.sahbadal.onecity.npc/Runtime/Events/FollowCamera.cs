@@ -1,8 +1,9 @@
 using UnityEngine;
 
-namespace OneCity.Dev
+namespace OneCity.Npc
 {
-    // Keeps the rain above the player.
+    /// <summary>Stays above the main camera. Rain needs to fall only around the player.</summary>
+    [AddComponentMenu("OneCity/Follow Camera")]
     public sealed class FollowCamera : MonoBehaviour
     {
         [SerializeField] private float _height = 10f;

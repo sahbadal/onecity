@@ -68,6 +68,13 @@ namespace OneCity.Npc
             _started.Invoke();
         }
 
+        /// <summary>Moves it there first, for example to where a bomb lands.</summary>
+        public void StartEventAt(Vector3 position)
+        {
+            transform.position = position;
+            StartEvent();
+        }
+
         public void StopEvent()
         {
             if (!IsRunning)

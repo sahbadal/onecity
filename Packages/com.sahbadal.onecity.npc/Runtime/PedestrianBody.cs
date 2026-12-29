@@ -68,6 +68,8 @@ namespace OneCity.Npc
             if (_animator == null)
                 return;
 
+            if (!_animator.isInitialized)
+                _animator.Rebind();
             _animator.applyRootMotion = false;
             // Kept while hidden, so that nothing is forgotten when the level of detail changes.
             _animator.keepAnimatorStateOnDisable = true;
