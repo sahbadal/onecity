@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 204fcca4d2d9f134e86f50cedc6f6efc, type: 3}
+  m_Name: Lean And Rest
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.NpcAction
+  _requires: []
+  _gives:
+  - Rested
+  _usesUp: []
+  _place: {fileID: 0}
+  _minSeconds: 12
+  _maxSeconds: 18
+  _animation: 
+  _props: []
+  _whileWalking: 0
+  _effort: 120
+  _needChanges:
+  - Need: Tiredness
+    Change: -0.6

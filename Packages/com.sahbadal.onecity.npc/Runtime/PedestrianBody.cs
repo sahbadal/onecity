@@ -15,6 +15,8 @@ namespace OneCity.Npc
         private const float SpeedSmoothing = 0.12f;
         private const float MaxHeadTurn = 70f;
         private const float HeadTurnSpeed = 6f;
+        private const float NormalHeadHeight = 1.53f;
+        private const float BowDegrees = 28f;
 
         private static readonly int s_speed = Animator.StringToHash("Speed");
         private static readonly int s_offset = Animator.StringToHash("Offset");
@@ -39,8 +41,12 @@ namespace OneCity.Npc
         private bool _isLooking;
         private Quaternion _headRest;
 
-        private ArmReach _arm;
+        private readonly Dictionary<GameObject, CarriedProp> _props = new Dictionary<GameObject, CarriedProp>();
+        private ArmReach _leftArm;
+        private ArmReach _rightArm;
+        private float _size = 1f;
         private CarriedProp _prop;
+        private bool _usesProp;
         private GameObject _propSource;
         private bool _isSitting;
         private int _shownReactions;
@@ -53,7 +59,10 @@ namespace OneCity.Npc
         {
             _animator = GetComponentInChildren<Animator>();
             _head = FindHead();
-            _arm = ArmReach.Find(_animator);
+            if (_animator != null && _head != null)
+                _size = Mathf.Clamp((_head.position.y - transform.position.y) / NormalHeadHeight, 0.4f, 1.5f);
+            _leftArm = ArmReach.Find(_animator, false, _size);
+            _rightArm = ArmReach.Find(_animator, true, _size);
             if (_head != null)
                 _headRest = _head.localRotation;
             if (_animator == null)
@@ -117,7 +126,9 @@ namespace OneCity.Npc
             }
         }
 
-        internal void Show(in Pedestrian person, string animation, bool isSitting, bool isGreeting)
+        /// <param name="prop">What the person holds, or null.</param>
+        /// <param name="usesProp">Doing something with it now, not only carrying it.</param>
+        internal void Show(in Pedestrian person, string animation, bool isSitting, bool isGreeting, GameObject prop, bool usesProp)
         {
             if (person.IsInside == gameObject.activeSelf)
             {
@@ -134,7 +145,8 @@ namespace OneCity.Npc
                 _animator.SetFloat(s_speed, person.Speed, SpeedSmoothing, Time.deltaTime);
             _isNew = false;
             _isSitting = isSitting;
-            ShowProp(person);
+            _usesProp = usesProp;
+            ShowProp(prop);
 
             if (_animator == null)
             {
@@ -149,31 +161,32 @@ namespace OneCity.Npc
                 AnimateNowAndThen();
         }
 
-        // Something in the hand while the person reacts to an event, for example an umbrella.
-        private void ShowProp(in Pedestrian person)
+        // Something in the hand, such as a phone, a bag or an umbrella. One thing is put away before the next comes out.
+        private void ShowProp(GameObject wanted)
         {
-            GameObject[] choices = person.Response?.Props;
-            GameObject wanted = choices != null && choices.Length > 0 && !person.IsFleeing ? choices[person.Id % choices.Length] : null;
-            if (wanted != null && wanted != _propSource)
+            if (wanted != null && wanted != _propSource && (_prop == null || _prop.IsPutAway))
             {
-                if (_prop != null)
-                    Destroy(_prop.gameObject);
-                GameObject created = Instantiate(wanted, transform);
-                if (!created.TryGetComponent(out _prop))
-                    _prop = created.AddComponent<CarriedProp>();
+                if (!_props.TryGetValue(wanted, out _prop))
+                {
+                    GameObject created = Instantiate(wanted, transform);
+                    if (!created.TryGetComponent(out _prop))
+                        _prop = created.AddComponent<CarriedProp>();
+                    _prop.PutAwayAtOnce();
+                    _props.Add(wanted, _prop);
+                }
                 _propSource = wanted;
             }
             if (_prop != null)
-                _prop.Hold(wanted != null);
+                _prop.Hold(wanted != null && wanted == _propSource);
         }
 
-        // After the Animator, so that the hand follows the prop.
+        // After the Animator, so that the hand and the prop stay together.
         private void MoveProp()
         {
             if (_prop == null || !_prop.gameObject.activeSelf)
                 return;
-            _prop.Move(_isSitting, Time.deltaTime);
-            _arm?.Reach(_prop.transform.position, transform.right - transform.up * 1.5f - transform.forward * 0.3f, _prop.Raised);
+            _prop.Move(transform, _prop.IsLeftHand ? _leftArm : _rightArm, _size, _isSitting, _usesProp,
+                _usesProp && _bools.Contains(Animator.StringToHash(_shownAnimation)), Time.deltaTime);
         }
 
         /// <summary>True once each time the person starts to react to an event.</summary>
@@ -228,6 +241,8 @@ namespace OneCity.Npc
             _lookWeight = Mathf.MoveTowards(_lookWeight, _isLooking ? 1f : 0f, Time.deltaTime * HeadTurnSpeed * 0.5f);
             if (_animator == null)
                 _head.localRotation = _headRest;
+            else if (_prop != null && _prop.Bow > 0f)
+                _head.rotation = Quaternion.AngleAxis(BowDegrees * _prop.Bow, transform.right) * _head.rotation;
             if (_lookWeight <= 0f)
                 return;
 

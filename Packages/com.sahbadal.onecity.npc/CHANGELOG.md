@@ -24,3 +24,5 @@
 - Keeps the frame rate: less of the crowd is drawn while the game is too slow.
 - Crowd Events: rain, an explosion, a festival or your own. For each one you set how many people carry on, run away, stop, take shelter, gather or go home.
 - People can hold things such as umbrellas, and shops, offices and bus stops give shelter.
+- Activities: people eat, drink, shop, take photos, make calls and look at their phones, also while walking. They carry what they bought.
+- NPC Actions can have props and can be done while walking, so new activities need no code.

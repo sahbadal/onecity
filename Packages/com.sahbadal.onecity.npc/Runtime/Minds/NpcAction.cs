@@ -33,6 +33,11 @@ namespace OneCity.Npc
         [Tooltip("Animator bool that is on while doing it. Empty = the one in the Place Type.")]
         [SerializeField] private string _animation = "";
 
+        [Tooltip("Things to hold while doing it, for example a phone. Each person gets one of them.")]
+        [SerializeField] private GameObject[] _props = new GameObject[0];
+        [Tooltip("Done while walking on, without stopping. Leave the place empty for this.")]
+        [SerializeField] private bool _whileWalking;
+
         [Header("Choosing it")]
         [Tooltip("How unattractive this is, in metres: 50 means people would rather walk 50 m further than do it.")]
         [SerializeField, Min(0f)] private float _effort = 1f;
@@ -46,6 +51,8 @@ namespace OneCity.Npc
         public float MinSeconds => Mathf.Min(_minSeconds, _maxSeconds);
         public float MaxSeconds => _maxSeconds;
         public string Animation => _animation;
+        public IReadOnlyList<GameObject> Props => _props;
+        public bool WhileWalking => _whileWalking && _place == null;
         public float Effort => _effort;
         public IReadOnlyList<NeedChange> NeedChanges => _needChanges;
     }

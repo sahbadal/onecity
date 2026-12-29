@@ -174,7 +174,8 @@ namespace OneCity.Npc
                 if (_bodies[i].HasNewReaction(_simulation[i], false))
                     _voices.Play(_simulation[i].LastResponse, _simulation[i].Position, ViewerPosition);
                 bool isGreeting = UpdateAttention(i, obstacles);
-                _bodies[i].Show(_simulation[i], animation, isSitting, isGreeting);
+                GameObject prop = _simulation.GetProp(i, out bool usesProp);
+                _bodies[i].Show(_simulation[i], animation, isSitting, isGreeting, prop, usesProp);
             }
         }
 

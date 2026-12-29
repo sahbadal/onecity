@@ -17,6 +17,9 @@ namespace OneCity.Npc
         private readonly Step[] _steps = new Step[MaxSteps];
         private int _count;
 
+        /// <summary>Changes how attractive each action is a little, so that people do not all choose the same.</summary>
+        public int Mood { get; set; }
+
         public bool TryPlan(MindModel mind, ulong facts, ulong wanted, Vector3 position, IPlaceFinder places, List<int> plan)
         {
             plan.Clear();
@@ -46,7 +49,7 @@ namespace OneCity.Npc
                         continue;
 
                     Vector3 where = step.Position;
-                    float cost = step.Cost + action.Source.Effort + 0.01f;
+                    float cost = step.Cost + action.Source.Effort * GetAppeal(i) + 0.01f;
                     if (action.Source.Place != null)
                     {
                         if (places.FindPlace(action.Source.Place, step.Position, out where) < 0)
@@ -56,6 +59,13 @@ namespace OneCity.Npc
                     Add(result, cost, current, i, where);
                 }
             }
+        }
+
+        // From 0.5 to 1.5, always the same for one action while the mood stays the same.
+        private float GetAppeal(int action)
+        {
+            uint mixed = unchecked((uint)(Mood * 397 ^ action) * 2654435761u);
+            return 0.5f + (mixed >> 16) / 65536f;
         }
 
         private void Add(ulong facts, float cost, int parent, int action, Vector3 position)

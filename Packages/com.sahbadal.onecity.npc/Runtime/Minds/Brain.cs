@@ -37,6 +37,17 @@ namespace OneCity.Npc
         public float GetNeed(int index) => _needs[index];
         public IEnumerable<string> GetFacts() => Mind.GetFactNames(_facts);
 
+        /// <summary>What this person carries now, or null.</summary>
+        internal IReadOnlyList<GameObject> FindHeldItem()
+        {
+            for (int i = 0; i < Mind.HeldFacts.Length; i++)
+            {
+                if ((_facts & Mind.HeldFacts[i]) != 0 && Mind.HeldItems[i].Props.Length > 0)
+                    return Mind.HeldItems[i].Props;
+            }
+            return null;
+        }
+
         internal MindModel.Action CurrentAction => Mind.Actions[_plan[_step]];
 
         internal Brain(MindModel mind, System.Random random)
@@ -54,6 +65,8 @@ namespace OneCity.Npc
         internal void GoOut(double cityHours, System.Random random)
         {
             Drop();
+            foreach (ulong held in Mind.HeldFacts)
+                _facts &= ~held;
             ImpossibleGoal = -1;
             _lastHours = cityHours;
             _nextThought = 0d;
@@ -69,6 +82,7 @@ namespace OneCity.Npc
             _nextThought = time + Mathf.Lerp(MinThinkPause, MaxThinkPause, (float)random.NextDouble());
             ImpossibleGoal = -1;
             Drop();
+            planner.Mood = random.Next();
 
             float limit = float.MaxValue;
             while (true)

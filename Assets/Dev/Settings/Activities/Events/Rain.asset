@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 438aac671ef753642b3ea6da64674b31, type: 3}
+  m_Name: Rain
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.CrowdEvent
+  _radius: 0
+  _seconds: 0
+  _importance: 1
+  _reactionSeconds: 4
+  _crowd: 0.7
+  _allowsTalking: 0
+  _responses:
+  - Behaviour: 0
+    Share: 45
+    Pace: 1.1
+    Animation: 
+    MinSeconds: 0
+    MaxSeconds: 0
+    Props:
+    - {fileID: 4539889872543392863, guid: 67bc12724cfa5c34bafdd8991bea7276, type: 3}
+    - {fileID: 6698693562864306680, guid: 3d31eb2dfe52e924f9fd965348eb3a2e, type: 3}
+    - {fileID: 2477065917858159411, guid: 5bc0b4d81112d38428af6eace07d0268, type: 3}
+    Sounds: []
+    SoundChance: 0.5
+  - Behaviour: 3
+    Share: 35
+    Pace: 2.2
+    Animation: 
+    MinSeconds: 0
+    MaxSeconds: 0
+    Props: []
+    Sounds: []
+    SoundChance: 0.5
+  - Behaviour: 0
+    Share: 20
+    Pace: 1.7
+    Animation: 
+    MinSeconds: 0
+    MaxSeconds: 0
+    Props: []
+    Sounds: []
+    SoundChance: 0.5

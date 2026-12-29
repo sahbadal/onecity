@@ -37,11 +37,22 @@ namespace OneCity.Npc
             [Range(0f, 1f)] public float Chance;
         }
 
+        [Serializable]
+        public sealed class HeldItem
+        {
+            [Tooltip("While this fact is true, the person carries one of the things.")]
+            public string Fact = "";
+            public GameObject[] Props = new GameObject[0];
+        }
+
         [SerializeField] private List<Need> _needs = new List<Need>();
         [SerializeField] private List<Goal> _goals = new List<Goal>();
         [SerializeField] private List<NpcAction> _actions = new List<NpcAction>();
         [Tooltip("Facts that some people already have when they appear.")]
         [SerializeField] private List<StartFact> _startFacts = new List<StartFact>();
+
+        [Tooltip("What people can be seen carrying, for example a bag while HasBag is true. They leave it at home when they get there.")]
+        [SerializeField] private List<HeldItem> _heldItems = new List<HeldItem>();
 
         [Tooltip("The need that a chat with others satisfies. May be empty.")]
         [SerializeField] private string _talkSatisfies = "";
@@ -51,5 +62,6 @@ namespace OneCity.Npc
         public IReadOnlyList<Goal> Goals => _goals;
         public IReadOnlyList<NpcAction> Actions => _actions;
         public IReadOnlyList<StartFact> StartFacts => _startFacts;
+        public IReadOnlyList<HeldItem> HeldItems => _heldItems;
     }
 }

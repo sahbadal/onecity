@@ -118,6 +118,49 @@ namespace OneCity.Npc.Tests
         public void GoodMind_HasNoProblems() =>
             Assert.That(new MindModel(CreateMind(_eat, _buy, _getMoney)).Problems.Count, Is.Zero);
 
+        [Test]
+        public void WalkingAction_IsDoneWithoutStopping()
+        {
+            NpcAction text = CreateAction("Text", null, "", "Fed", "", "Hunger");
+            Edit(text, data =>
+            {
+                SetTime(data, 6f);
+                data.FindProperty("_whileWalking").boolValue = true;
+            });
+            PedestrianSimulation simulation = CreateSimulation(CreateMind(text));
+            Brain brain = simulation[0].Brain;
+
+            bool hasStopped = false;
+            bool isDone = RunUntil(simulation, 120f, () =>
+            {
+                hasStopped |= simulation[0].Activity != PedestrianActivity.Walking;
+                return brain.History.Count > 0;
+            });
+            Assert.That(isDone, Is.True);
+            Assert.That(hasStopped, Is.False);
+        }
+
+        [Test]
+        public void BoughtFood_IsCarriedUntilItIsEaten()
+        {
+            GameObject snack = CreateObject("Snack");
+            NpcMind mind = CreateMind(_eat, _buy, _getMoney);
+            Edit(mind, data =>
+            {
+                SerializedProperty item = Append(data.FindProperty("_heldItems"));
+                item.FindPropertyRelative("Fact").stringValue = "HasFood";
+                Append(item.FindPropertyRelative("Props")).objectReferenceValue = snack;
+            });
+            PedestrianSimulation simulation = CreateSimulation(mind);
+            Brain brain = simulation[0].Brain;
+
+            Assert.That(simulation.GetProp(0, out _) == null, Is.True);
+            RunUntil(simulation, 180f, () => brain.History.Count == 2);
+            Assert.That(simulation.GetProp(0, out _) == snack, Is.True);
+            RunUntil(simulation, 60f, () => brain.History.Count == 3);
+            Assert.That(simulation.GetProp(0, out _) == null, Is.True);
+        }
+
         private PedestrianSimulation CreateSimulation(NpcMind mind, float hour = 12f)
         {
             PathGraph graph = _network.BuildGraph(new[] { _stall.transform.position }, 8f, out int[] nodes);

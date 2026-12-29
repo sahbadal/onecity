@@ -70,7 +70,7 @@ namespace OneCity.Npc
 
         private bool CanTalk(in Pedestrian person)
         {
-            if (person.Activity != PedestrianActivity.Walking || person.IsLeaving || person.IsOnDuty || person.IsFleeing || person.ReactAt > 0d)
+            if (person.Activity != PedestrianActivity.Walking || IsDoingWhileWalking(person) || person.IsLeaving || person.IsOnDuty || person.IsFleeing || person.ReactAt > 0d)
                 return false;
             if (person.Event != null && (!person.Event.Source.AllowsTalking || IsGoingForEvent(person)))
                 return false;

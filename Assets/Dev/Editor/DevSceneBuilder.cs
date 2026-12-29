@@ -173,13 +173,17 @@ namespace OneCity.Dev.Editor
         }
 
         [MenuItem("Tools/OneCity Dev/Build Scene 10 - Events")]
-        private static void BuildEventsScene()
+        private static void BuildEventsScene() => BuildFullScene("10_Events", $"{SettingsFolder}/Events");
+
+        [MenuItem("Tools/OneCity Dev/Build Scene 11 - Activities")]
+        private static void BuildActivitiesScene() => BuildFullScene("11_Activities", $"{SettingsFolder}/Activities");
+
+        private static void BuildFullScene(string sceneName, string folder)
         {
-            string folder = $"{SettingsFolder}/Events";
             var settings = SettingsAssets.LoadOrCreate<PedestrianSettings>(folder);
             if (AssetDatabase.IsValidFolder($"{CharacterFolder}/Animations"))
                 Debug.Log($"[OneCity] {CharacterMaker.Make(CharacterFolder, settings)}");
-            if (!BuildLivingCity("10_Events", folder, true, true, true))
+            if (!BuildLivingCity(sceneName, folder, true, true, true))
                 return;
 
             foreach (CrowdEvent crowdEvent in StarterEvents.LoadOrCreate($"{folder}/Events"))

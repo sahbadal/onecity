@@ -147,6 +147,37 @@ namespace OneCity.Npc
             return animation.Length > 0 || place == null ? animation : place.Animation;
         }
 
+        /// <summary>What this person holds, or null.</summary>
+        /// <param name="isUsing">Doing something with it now, not only carrying it.</param>
+        internal GameObject GetProp(int index, out bool isUsing)
+        {
+            ref readonly Pedestrian person = ref _people[index];
+            isUsing = false;
+            if (person.IsFleeing)
+                return null;
+            if (person.Response != null && person.Response.Props.Length > 0)
+            {
+                isUsing = person.Activity == PedestrianActivity.Reacting && person.Speed < 0.1f;
+                return Pick(person.Response.Props, person.Id);
+            }
+            if (person.Brain == null)
+                return null;
+
+            if (IsDoingWhileWalking(person) || (person.Activity == PedestrianActivity.UsingPlace && person.Brain.HasPlan))
+            {
+                IReadOnlyList<GameObject> props = person.Brain.CurrentAction.Source.Props;
+                if (props.Count > 0)
+                {
+                    isUsing = true;
+                    return Pick(props, person.Id);
+                }
+            }
+            IReadOnlyList<GameObject> held = person.Brain.FindHeldItem();
+            return held != null ? Pick(held, person.Id) : null;
+        }
+
+        private static GameObject Pick(IReadOnlyList<GameObject> props, int id) => props[id % props.Count];
+
         /// <summary>What this person is looking at, if it is something special.</summary>
         public bool TryGetLookTarget(int index, out Vector3 target)
         {
@@ -376,6 +407,9 @@ namespace OneCity.Npc
                 return;
             }
 
+            if (person.DoingUntil > 0d)
+                KeepDoingWhileWalking(ref person);
+
             Vector3 a = _graph.GetPosition(person.From);
             Vector3 b = _graph.GetPosition(person.To);
             Vector3 path = Flat(b - a);
@@ -579,7 +613,7 @@ namespace OneCity.Npc
                 ArriveForEvent(ref person, node);
             else if (person.Place >= 0)
                 StartVisit(ref person);
-            else if (person.Brain != null && person.Brain.HasPlan)
+            else if (person.Brain != null && person.Brain.HasPlan && !person.Brain.CurrentAction.Source.WhileWalking)
                 StartActionHere(ref person);
             else
                 ContinueFrom(ref person, node);
@@ -934,6 +968,13 @@ namespace OneCity.Npc
             if (!brain.HasPlan && !TryThink(ref person, node))
                 return PickDestination(node);
 
+            if (brain.CurrentAction.Source.WhileWalking)
+            {
+                if (person.DoingUntil <= 0d)
+                    person.DoingUntil = _time + Mathf.Max(1f, PickDuration(person));
+                return PickDestination(node);
+            }
+
             PlaceType type = brain.CurrentAction.Source.Place;
             if (type == null)
                 return node;
@@ -949,6 +990,24 @@ namespace OneCity.Npc
             person.Place = place;
             _places[place].Expect();
             return _places[place].Node;
+        }
+
+        private static bool IsDoingWhileWalking(in Pedestrian person) =>
+            person.DoingUntil > 0d && person.Activity == PedestrianActivity.Walking && person.Brain != null && person.Brain.HasPlan
+            && person.Brain.CurrentAction.Source.WhileWalking;
+
+        private void KeepDoingWhileWalking(ref Pedestrian person)
+        {
+            if (!IsDoingWhileWalking(person))
+            {
+                person.DoingUntil = 0d;
+                return;
+            }
+            if (_time < person.DoingUntil)
+                return;
+            person.DoingUntil = 0d;
+            person.Brain.CompleteStep();
+            PlanFrom(ref person, person.To);
         }
 
         private bool IsUsable(int place) =>

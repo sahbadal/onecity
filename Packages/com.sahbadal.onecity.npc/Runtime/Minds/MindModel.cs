@@ -34,6 +34,11 @@ namespace OneCity.Npc
             for (int i = 0; i < StartFacts.Length; i++)
                 StartFactBits[i] = ToBit(StartFacts[i].Fact);
 
+            HeldItems = Copy(mind.HeldItems);
+            HeldFacts = new ulong[HeldItems.Length];
+            for (int i = 0; i < HeldItems.Length; i++)
+                HeldFacts[i] = ToBit(HeldItems[i].Fact);
+
             for (int i = 0; i < Goals.Length; i++)
             {
                 GoalFacts[i] = ToBit(Goals[i].Wants);
@@ -62,6 +67,8 @@ namespace OneCity.Npc
         internal ulong[] GoalFacts { get; }
         internal ulong[] StartFactBits { get; }
         internal Action[] Actions { get; }
+        internal NpcMind.HeldItem[] HeldItems { get; }
+        internal ulong[] HeldFacts { get; }
 
         public string GetActionName(int action) => Actions[action].Source.name;
 

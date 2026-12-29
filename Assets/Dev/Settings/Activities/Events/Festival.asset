@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 438aac671ef753642b3ea6da64674b31, type: 3}
+  m_Name: Festival
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.CrowdEvent
+  _radius: 70
+  _seconds: 0
+  _importance: 2
+  _reactionSeconds: 6
+  _crowd: 1
+  _allowsTalking: 1
+  _responses:
+  - Behaviour: 4
+    Share: 45
+    Pace: 1.2
+    Animation: Cheer
+    MinSeconds: 25
+    MaxSeconds: 70
+    Props: []
+    Sounds: []
+    SoundChance: 0.5
+  - Behaviour: 4
+    Share: 15
+    Pace: 1.2
+    Animation: Photo
+    MinSeconds: 15
+    MaxSeconds: 40
+    Props:
+    - {fileID: 1662994964319869498, guid: 341cc63e6db066e469c60c73885067c7, type: 3}
+    Sounds: []
+    SoundChance: 0.5
+  - Behaviour: 0
+    Share: 40
+    Pace: 1
+    Animation: 
+    MinSeconds: 0
+    MaxSeconds: 0
+    Props: []
+    Sounds: []
+    SoundChance: 0.5

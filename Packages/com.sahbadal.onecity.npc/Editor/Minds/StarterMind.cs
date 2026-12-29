@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace OneCity.Npc.Editor
 {
-    /// <summary>A ready-made mind: people get money, buy food, eat, rest and look around.</summary>
+    /// <summary>A ready-made mind: people eat, drink, rest, shop, take photos and look at their phones.</summary>
     internal static class StarterMind
     {
         public static NpcMind LoadOrCreate(string folder)
@@ -22,6 +22,12 @@ namespace OneCity.Npc.Editor
             PlaceType busStop = LoadPlace(folder, "BusStop");
             PlaceType atm = LoadPlace(folder, "ATM");
 
+            var make = new PropMaker($"{folder}/Props");
+            GameObject phone = make.Phone();
+            GameObject phoneAtEar = make.PhoneAtEar();
+            GameObject cup = make.Cup();
+            GameObject snack = make.Snack();
+
             var actions = new[]
             {
                 CreateAction(folder, "Get Cash", atm, 0f, 5f, "", "HasMoney", ""),
@@ -31,9 +37,23 @@ namespace OneCity.Npc.Editor
                 CreateAction(folder, "Eat Standing", null, 8f, 50f, "HasFood", "Fed", "HasFood", ("Hunger", -0.8f)),
                 CreateAction(folder, "Rest On Bench", bench, 0f, 5f, "", "Rested", "", ("Tiredness", -1f)),
                 CreateAction(folder, "Lean And Rest", null, 12f, 120f, "", "Rested", "", ("Tiredness", -0.6f)),
-                CreateAction(folder, "Look At Shop", shop, 0f, 5f, "", "Amused", "", ("Boredom", -1f)),
-                CreateAction(folder, "Wait For Bus", busStop, 0f, 25f, "", "Amused", "", ("Boredom", -0.8f))
+                CreateAction(folder, "Look At Shop", shop, 0f, 25f, "", "Amused", "", ("Boredom", -1f)),
+                CreateAction(folder, "Wait For Bus", busStop, 0f, 25f, "", "Amused", "", ("Boredom", -0.8f)),
+                CreateAction(folder, "Go Shopping", shop, 0f, 5f, "HasMoney", "Amused, HasBag", "HasMoney", ("Boredom", -1f)),
+                CreateAction(folder, "Take Photo", null, 6f, 45f, "", "Amused", "", ("Boredom", -0.5f)),
+                CreateAction(folder, "Buy Drink", stall, 0f, 5f, "HasMoney", "HasDrink", "HasMoney"),
+                CreateAction(folder, "Drink", null, 9f, 5f, "HasDrink", "Refreshed", "HasDrink", ("Thirst", -1f)),
+                CreateAction(folder, "Check Phone", null, 12f, 20f, "", "UpToDate", "", ("News", -1f)),
+                CreateAction(folder, "Text While Walking", null, 10f, 20f, "", "UpToDate", "", ("News", -1f)),
+                CreateAction(folder, "Make A Call", null, 18f, 26f, "", "UpToDate", "", ("News", -1f))
             };
+            Equip(actions, "Eat On Bench", "", false, snack);
+            Equip(actions, "Eat Standing", "Eat", false, snack);
+            Equip(actions, "Drink", "Drink", false, cup);
+            Equip(actions, "Take Photo", "Photo", false, make.PhoneCamera());
+            Equip(actions, "Check Phone", "Phone", false, phone);
+            Equip(actions, "Text While Walking", "", true, phone);
+            Equip(actions, "Make A Call", "Call", false, phoneAtEar);
 
             var mind = ScriptableObject.CreateInstance<NpcMind>();
             var data = new SerializedObject(mind);
@@ -42,11 +62,15 @@ namespace OneCity.Npc.Editor
             AddNeed(needs, "Hunger", 8f);
             AddNeed(needs, "Tiredness", 6f);
             AddNeed(needs, "Boredom", 5f);
+            AddNeed(needs, "Thirst", 7f);
+            AddNeed(needs, "News", 4f);
 
             SerializedProperty goals = data.FindProperty("_goals");
             AddGoal(goals, "Eat", "Hunger", "Fed", 0.5f, 1.3f);
             AddGoal(goals, "Rest", "Tiredness", "Rested", 0.6f, 1f);
             AddGoal(goals, "Have Fun", "Boredom", "Amused", 0.5f, 0.8f);
+            AddGoal(goals, "Drink", "Thirst", "Refreshed", 0.6f, 1.1f);
+            AddGoal(goals, "Stay Up To Date", "News", "UpToDate", 0.5f, 0.75f);
 
             SerializedProperty list = data.FindProperty("_actions");
             foreach (NpcAction action in actions)
@@ -54,7 +78,12 @@ namespace OneCity.Npc.Editor
 
             SerializedProperty fact = Append(data.FindProperty("_startFacts"));
             fact.FindPropertyRelative("Fact").stringValue = "HasMoney";
-            fact.FindPropertyRelative("Chance").floatValue = 0.6f;
+            fact.FindPropertyRelative("Chance").floatValue = 0.8f;
+
+            SerializedProperty held = data.FindProperty("_heldItems");
+            AddHeldItem(held, "HasFood", snack);
+            AddHeldItem(held, "HasDrink", cup);
+            AddHeldItem(held, "HasBag", make.Bags());
 
             data.FindProperty("_talkSatisfies").stringValue = "Boredom";
             data.ApplyModifiedPropertiesWithoutUndo();
@@ -95,6 +124,30 @@ namespace OneCity.Npc.Editor
             data.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.CreateAsset(action, path);
             return action;
+        }
+
+        // What the person holds and how it looks while doing it.
+        private static void Equip(NpcAction[] actions, string actionName, string animation, bool whileWalking, params GameObject[] props)
+        {
+            var data = new SerializedObject(System.Array.Find(actions, action => action.name == actionName));
+            SetProps(data.FindProperty("_props"), props);
+            data.FindProperty("_animation").stringValue = animation;
+            data.FindProperty("_whileWalking").boolValue = whileWalking;
+            data.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void AddHeldItem(SerializedProperty list, string fact, params GameObject[] props)
+        {
+            SerializedProperty item = Append(list);
+            item.FindPropertyRelative("Fact").stringValue = fact;
+            SetProps(item.FindPropertyRelative("Props"), props);
+        }
+
+        private static void SetProps(SerializedProperty list, GameObject[] props)
+        {
+            list.arraySize = props.Length;
+            for (int i = 0; i < props.Length; i++)
+                list.GetArrayElementAtIndex(i).objectReferenceValue = props[i];
         }
 
         private static void AddFacts(SerializedProperty list, string facts)

@@ -67,7 +67,7 @@ namespace OneCity.Npc
                 case PedestrianActivity.Waiting: return "Waiting in line";
                 case PedestrianActivity.GoingToSpot: return "Stepping up";
                 case PedestrianActivity.UsingPlace: return action ?? "Busy";
-                default: return action != null ? $"On the way: {action}" : "Strolling";
+                default: return action == null ? "Strolling" : Brain.CurrentAction.Source.WhileWalking ? action : $"On the way: {action}";
             }
         }
 
@@ -84,6 +84,7 @@ namespace OneCity.Npc
         internal double EventTime;
         internal double NextEventCheck;
         internal float StaySeconds;
+        internal double DoingUntil;
         internal ulong Noticed;
         internal ulong RanFrom;
         internal int ReactionCount;
