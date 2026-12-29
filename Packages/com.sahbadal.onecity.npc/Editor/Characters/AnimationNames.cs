@@ -13,6 +13,8 @@ namespace OneCity.Npc.Editor
         // Special ones come first: "Sitting Idle" is sitting and "Standing Idle" is not talking.
         private static readonly (string Word, string Meaning)[] s_words =
         {
+            ("scare", "Scared"), ("terrif", "Scared"), ("panic", "Scared"), ("hide", "Hide"), ("crouch", "Hide"), ("cower", "Hide"),
+            ("cheer", "Cheer"), ("clap", "Cheer"), ("danc", "Dance"),
             ("sit", "Sit"), ("listen", "Listen"), ("talk", "Talk"), ("argu", "Talk"), ("convers", "Talk"),
             ("wav", Greet), ("greet", Greet), ("hello", Greet), ("buy", "Buy"), ("pay", "Buy"), ("watch", "Watch"), ("point", "Watch"),
             ("wait", "Wait"), ("work", "Work"), ("look", "Look"),

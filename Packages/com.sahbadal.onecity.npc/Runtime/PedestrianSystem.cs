@@ -30,6 +30,9 @@ namespace OneCity.Npc
         private readonly List<Detail> _details = new List<Detail>();
         private readonly DetailPicker _picker = new DetailPicker();
         private readonly FrameGuard _guard = new FrameGuard();
+        private readonly Dictionary<CityEvent, RunningEvent> _sceneEvents = new Dictionary<CityEvent, RunningEvent>();
+        private readonly List<RunningEvent> _ownEvents = new List<RunningEvent>();
+        private CrowdVoices _voices;
         private readonly Plane[] _viewPlanes = new Plane[6];
 
         private readonly List<Place> _places = new List<Place>();
@@ -128,6 +131,11 @@ namespace OneCity.Npc
             _world.Clock.TimeJumped += OnTimeJumped;
             _world.Clock.HourChanged += OnHourChanged;
             CrowdAlarm.WasSetOff += OnAlarm;
+            CityEvent.WasStarted += OnEventStarted;
+            CityEvent.WasStopped += OnEventStopped;
+            _voices = new CrowdVoices(transform);
+            foreach (CityEvent running in CityEvent.Running)
+                OnEventStarted(running);
             _fillNow = true;
         }
 
@@ -138,6 +146,8 @@ namespace OneCity.Npc
             _world.Clock.TimeJumped -= OnTimeJumped;
             _world.Clock.HourChanged -= OnHourChanged;
             CrowdAlarm.WasSetOff -= OnAlarm;
+            CityEvent.WasStarted -= OnEventStarted;
+            CityEvent.WasStopped -= OnEventStopped;
         }
 
         private void Update()
@@ -161,6 +171,8 @@ namespace OneCity.Npc
                 if (_bodies[i] == null)
                     continue;
                 string animation = _simulation.GetAnimation(i, out bool isSitting);
+                if (_bodies[i].HasNewReaction(_simulation[i], false))
+                    _voices.Play(_simulation[i].LastResponse, _simulation[i].Position, ViewerPosition);
                 bool isGreeting = UpdateAttention(i, obstacles);
                 _bodies[i].Show(_simulation[i], animation, isSitting, isGreeting);
             }
@@ -225,8 +237,7 @@ namespace OneCity.Npc
             _nextDetailUpdate = Time.time + DetailInterval;
 
             CrowdDrawing drawing = Drawing;
-            Vector3 viewer = _activeViewer != null ? _activeViewer.transform.position : transform.position;
-            _picker.Pick(_simulation, viewer, drawing, _guard.Share, _details);
+            _picker.Pick(_simulation, ViewerPosition, drawing, _guard.Share, _details);
 
             DrawnCount = 0;
             FullDetailCount = 0;
@@ -241,13 +252,18 @@ namespace OneCity.Npc
                 if (_details[i] == Detail.Hidden)
                     continue;
                 if (_bodies[i] == null)
+                {
                     _bodies[i] = _pool.Get(_simulation[i].Resident.Character);
+                    _bodies[i].HasNewReaction(_simulation[i], true);
+                }
                 _bodies[i].SetDetail(_details[i], drawing.FarAnimationRate);
                 DrawnCount++;
                 if (_details[i] == Detail.Full)
                     FullDetailCount++;
             }
         }
+
+        private Vector3 ViewerPosition => _activeViewer != null ? _activeViewer.transform.position : transform.position;
 
         private void ReleaseBody(int index)
         {
@@ -333,6 +349,44 @@ namespace OneCity.Npc
         /// <summary>Scares people within the radius, and those who come near while it lasts.</summary>
         public void Alarm(Vector3 position, float radius, float seconds) => _simulation?.AddDanger(position, radius, seconds);
 
+        /// <summary>Makes something happen without a City Event in the scene, for example from a weather system.</summary>
+        /// <param name="seconds">0 = until StopEvent. Less than 0 = the time set in the event.</param>
+        public void StartEvent(CrowdEvent source, Vector3 position, float seconds = -1f)
+        {
+            if (_simulation == null || source == null)
+                return;
+            _ownEvents.RemoveAll(running => running.IsOver);
+            RunningEvent started = _simulation.StartEvent(source, position, seconds < 0f ? source.Seconds : seconds);
+            if (started != null)
+                _ownEvents.Add(started);
+        }
+
+        /// <summary>Stops what StartEvent began with this event.</summary>
+        public void StopEvent(CrowdEvent source)
+        {
+            foreach (RunningEvent running in _ownEvents)
+            {
+                if (running.Source == source)
+                    _simulation.StopEvent(running);
+            }
+            _ownEvents.RemoveAll(running => running.IsOver);
+        }
+
+        // The City Event keeps the time itself, so that its effect and the crowd stop together.
+        private void OnEventStarted(CityEvent started)
+        {
+            RunningEvent running = _simulation.StartEvent(started.Event, started.transform.position, 0f);
+            if (running != null)
+                _sceneEvents[started] = running;
+        }
+
+        private void OnEventStopped(CityEvent stopped)
+        {
+            if (_sceneEvents.TryGetValue(stopped, out RunningEvent running))
+                _simulation.StopEvent(running);
+            _sceneEvents.Remove(stopped);
+        }
+
         private void OnAlarm(CrowdAlarm alarm) => Alarm(alarm.transform.position, alarm.Radius, alarm.Seconds);
 
         // Turns the head where it should look. Returns true while the person greets the player.
@@ -390,7 +444,7 @@ namespace OneCity.Npc
 
         private void MatchPopulation()
         {
-            int target = Mathf.Min(_world.TargetPopulation, _settings.MaxPedestrians);
+            int target = Mathf.Min(Mathf.RoundToInt(_world.TargetPopulation * _simulation.EventCrowd), _settings.MaxPedestrians);
             RemoveThoseWhoLeft();
 
             if (_fillNow)

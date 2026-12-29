@@ -72,6 +72,8 @@ namespace OneCity.Npc
         {
             if (person.Activity != PedestrianActivity.Walking || person.IsLeaving || person.IsOnDuty || person.IsFleeing || person.ReactAt > 0d)
                 return false;
+            if (person.Event != null && (!person.Event.Source.AllowsTalking || IsGoingForEvent(person)))
+                return false;
             if (_time < person.TalkAgainAt || _graph.IsCrossing(person.From, person.To) || UsableHalfWidth(person.From, person.To) < MinRoomToTalk)
                 return false;
             return IsClearOfCorner(person.Position, person.From) && IsClearOfCorner(person.Position, person.To);

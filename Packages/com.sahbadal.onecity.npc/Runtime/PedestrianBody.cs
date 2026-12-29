@@ -39,6 +39,12 @@ namespace OneCity.Npc
         private bool _isLooking;
         private Quaternion _headRest;
 
+        private ArmReach _arm;
+        private CarriedProp _prop;
+        private GameObject _propSource;
+        private bool _isSitting;
+        private int _shownReactions;
+
         internal PlayerAttention Attention;
 
         internal int CharacterIndex { get; set; }
@@ -47,6 +53,7 @@ namespace OneCity.Npc
         {
             _animator = GetComponentInChildren<Animator>();
             _head = FindHead();
+            _arm = ArmReach.Find(_animator);
             if (_head != null)
                 _headRest = _head.localRotation;
             if (_animator == null)
@@ -77,6 +84,8 @@ namespace OneCity.Npc
         /// <summary>Ends every animation. Needed before the body is switched off, because the Animator remembers.</summary>
         internal void Rest()
         {
+            if (_prop != null)
+                _prop.PutAwayAtOnce();
             if (_animator == null || !gameObject.activeSelf)
                 return;
             SetAnimation("");
@@ -124,6 +133,8 @@ namespace OneCity.Npc
             else if (_hasSpeed)
                 _animator.SetFloat(s_speed, person.Speed, SpeedSmoothing, Time.deltaTime);
             _isNew = false;
+            _isSitting = isSitting;
+            ShowProp(person);
 
             if (_animator == null)
             {
@@ -136,6 +147,41 @@ namespace OneCity.Npc
             SetGreeting(isGreeting);
             if (_detail == Detail.Low)
                 AnimateNowAndThen();
+        }
+
+        // Something in the hand while the person reacts to an event, for example an umbrella.
+        private void ShowProp(in Pedestrian person)
+        {
+            GameObject[] choices = person.Response?.Props;
+            GameObject wanted = choices != null && choices.Length > 0 && !person.IsFleeing ? choices[person.Id % choices.Length] : null;
+            if (wanted != null && wanted != _propSource)
+            {
+                if (_prop != null)
+                    Destroy(_prop.gameObject);
+                GameObject created = Instantiate(wanted, transform);
+                if (!created.TryGetComponent(out _prop))
+                    _prop = created.AddComponent<CarriedProp>();
+                _propSource = wanted;
+            }
+            if (_prop != null)
+                _prop.Hold(wanted != null);
+        }
+
+        // After the Animator, so that the hand follows the prop.
+        private void MoveProp()
+        {
+            if (_prop == null || !_prop.gameObject.activeSelf)
+                return;
+            _prop.Move(_isSitting, Time.deltaTime);
+            _arm?.Reach(_prop.transform.position, transform.right - transform.up * 1.5f - transform.forward * 0.3f, _prop.Raised);
+        }
+
+        /// <summary>True once each time the person starts to react to an event.</summary>
+        internal bool HasNewReaction(in Pedestrian person, bool isNewBody)
+        {
+            bool isNew = !isNewBody && person.ReactionCount != _shownReactions;
+            _shownReactions = person.ReactionCount;
+            return isNew;
         }
 
         private void AnimateNowAndThen()
@@ -168,6 +214,12 @@ namespace OneCity.Npc
 
         // After the Animator has posed the head for this frame.
         private void LateUpdate()
+        {
+            MoveProp();
+            TurnHead();
+        }
+
+        private void TurnHead()
         {
             // The Animator must reset the head every frame, or turning it would wind it up.
             if (_head == null || (_animator != null && (_detail != Detail.Full || !IsVisible())))

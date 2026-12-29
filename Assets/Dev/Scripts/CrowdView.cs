@@ -1,3 +1,4 @@
+using System;
 using OneCity.Npc;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -12,6 +13,8 @@ namespace OneCity.Dev
         private PedestrianSystem _pedestrians;
         private CrowdAlarm _alarm;
         private DevPlayer _player;
+        private CityEvent[] _events;
+        private string _eventKeys = "";
         private bool _hasLabels = true;
         private float _frameTime = 1f / 60f;
 
@@ -20,6 +23,10 @@ namespace OneCity.Dev
             _pedestrians = FindFirstObjectByType<PedestrianSystem>();
             _alarm = FindFirstObjectByType<CrowdAlarm>();
             _player = FindFirstObjectByType<DevPlayer>();
+            _events = FindObjectsByType<CityEvent>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            Array.Sort(_events, (a, b) => string.CompareOrdinal(a.name, b.name));
+            for (int i = 0; i < _events.Length; i++)
+                _eventKeys += $"\n{i + 3} {_events[i].name}";
         }
 
         private void Update()
@@ -37,15 +44,19 @@ namespace OneCity.Dev
                 _pedestrians.Platform = CrowdPlatform.Mobile;
             if (keys.fKey.wasPressedThisFrame && _alarm != null)
                 SetOffAhead();
+
+            // The first event is on key 3.
+            for (int i = 0; i < _events.Length && i < 7; i++)
+            {
+                if (keys[Key.Digit3 + i].wasPressedThisFrame)
+                    Toggle(_events[i]);
+            }
         }
 
         // The alarm goes off just in front of the player, wherever that is, with a ball to show the place.
         private void SetOffAhead()
         {
-            Transform view = Camera.main.transform;
-            Vector3 ahead = new Vector3(view.forward.x, 0f, view.forward.z).normalized;
-            Vector3 player = _player != null ? _player.transform.position : view.position;
-            _alarm.transform.position = player + ahead * 6f;
+            _alarm.transform.position = FindAhead(6f);
             _alarm.SetOff();
 
             GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -55,13 +66,33 @@ namespace OneCity.Dev
             Destroy(ball, _alarm.Seconds);
         }
 
+        private void Toggle(CityEvent cityEvent)
+        {
+            if (cityEvent.IsRunning)
+            {
+                cityEvent.StopEvent();
+                return;
+            }
+            if (!cityEvent.Event.IsEverywhere)
+                cityEvent.transform.position = FindAhead(9f);
+            cityEvent.StartEvent();
+        }
+
+        private Vector3 FindAhead(float distance)
+        {
+            Transform view = Camera.main.transform;
+            Vector3 ahead = new Vector3(view.forward.x, 0f, view.forward.z).normalized;
+            Vector3 player = _player != null ? _player.transform.position : view.position;
+            return player + ahead * distance;
+        }
+
         private int CountReacting()
         {
             int reacting = 0;
             for (int i = 0; i < _pedestrians.Count; i++)
             {
                 Pedestrian person = _pedestrians.GetPerson(i, out _);
-                if (person.IsFleeing || person.Activity == PedestrianActivity.Watching)
+                if (person.IsFleeing || person.Activity == PedestrianActivity.Watching || person.CurrentEvent != null)
                     reacting++;
             }
             return reacting;
@@ -72,11 +103,11 @@ namespace OneCity.Dev
             if (_pedestrians == null || _pedestrians.Count == 0)
                 return;
 
-            GUI.Box(new Rect(10, 85, 260, 150),
+            GUI.Box(new Rect(10, 85, 260, 165 + _events.Length * 16),
                 $"Drawn: {_pedestrians.DrawnCount} of {_pedestrians.Count}, full detail: {_pedestrians.FullDetailCount}\n"
                 + $"Limits: {_pedestrians.Platform}    {1f / _frameTime:0} fps, using {_pedestrians.DrawnShare:P0}\n"
-                + $"Running or watching danger: {CountReacting()}\n\n"
-                + "WASD move, Shift run, V camera\nL names, F alarm\n1 PC limits, 2 Quest limits\nEsc mouse free");
+                + $"Reacting to something: {CountReacting()}\n\n"
+                + "WASD move, Shift run, V camera\nL names, F alarm\n1 PC limits, 2 Quest limits\nEsc mouse free\n" + _eventKeys);
             if (_hasLabels && Event.current.type == EventType.Repaint)
                 DrawLabels();
         }

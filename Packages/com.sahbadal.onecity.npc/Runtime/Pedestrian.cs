@@ -11,7 +11,8 @@ namespace OneCity.Npc
         UsingPlace,
         Working,
         Talking,
-        Watching
+        Watching,
+        Reacting
     }
 
     public struct Pedestrian
@@ -49,6 +50,12 @@ namespace OneCity.Npc
                 return "Running away!";
             if (IsLeaving)
                 return "Going home";
+            if (Event != null && EventGoal == CrowdBehaviour.TakeShelter)
+                return Activity == PedestrianActivity.Reacting ? $"{Event.Source.name}: in shelter" : $"{Event.Source.name}: looking for shelter";
+            if (Event != null && EventGoal == CrowdBehaviour.Gather && Activity == PedestrianActivity.Walking)
+                return $"{Event.Source.name}: going there";
+            if (Event != null && Activity == PedestrianActivity.Reacting)
+                return $"{Event.Source.name}: {(Response.Animation.Length > 0 ? Response.Animation : "watching")}";
             if (IsOnDuty && Activity != PedestrianActivity.Working)
                 return "Going to work";
             string action = Brain != null && Brain.HasPlan ? Brain.Mind.GetActionName(Brain.Plan[Brain.CurrentStep]) : null;
@@ -64,6 +71,25 @@ namespace OneCity.Npc
             }
         }
 
+        /// <summary>The Crowd Event that this person reacts to, or null.</summary>
+        public CrowdEvent CurrentEvent => Event?.Source;
+
+        /// <summary>What this person does about the event, or null.</summary>
+        public CrowdEvent.Response Response { get; internal set; }
+
+        internal RunningEvent Event;
+        internal RunningEvent PendingEvent;
+        internal CrowdBehaviour EventGoal;
+        internal int EventNode;
+        internal double EventTime;
+        internal double NextEventCheck;
+        internal float StaySeconds;
+        internal ulong Noticed;
+        internal ulong RanFrom;
+        internal int ReactionCount;
+        internal CrowdEvent.Response LastResponse;
+        internal int Shelter;
+        internal int ShelterSpot;
         internal Conversation Talk;
         internal double NextMeeting;
         internal double TalkAgainAt;

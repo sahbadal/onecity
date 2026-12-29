@@ -13,6 +13,7 @@ namespace OneCity.Npc
         private readonly int[] _users;
         private readonly List<int> _queue = new List<int>();
         private readonly Vector3[] _workerSpots;
+        private readonly int[] _sheltered;
         private int _expected;
         private int _workersPresent;
 
@@ -24,6 +25,7 @@ namespace OneCity.Npc
             QueueForward = place.GetQueueForward();
             WorkerForward = place.GetWorkerForward();
 
+            _sheltered = new int[place.Type.Shelter == ShelterKind.None ? 0 : place.Type.ShelterRoom];
             _workerSpots = new Vector3[Mathf.Max(1, place.Type.Workers)];
             for (int i = 0; i < _workerSpots.Length; i++)
                 _workerSpots[i] = place.GetWorkerSpot(i);
@@ -56,6 +58,34 @@ namespace OneCity.Npc
         public int WorkersPresent => _workersPresent;
         public void StartWork() => _workersPresent++;
         public void EndWork() => _workersPresent--;
+
+        public bool HasShelter => System.Array.IndexOf(_sheltered, Free) >= 0;
+
+        public int TakeShelter(int person)
+        {
+            int spot = System.Array.IndexOf(_sheltered, Free);
+            _sheltered[spot] = person;
+            return spot;
+        }
+
+        public void LeaveShelter(int person)
+        {
+            int spot = System.Array.IndexOf(_sheltered, person);
+            if (spot >= 0)
+                _sheltered[spot] = Free;
+        }
+
+        /// <summary>Close together in front of the place, or at its door for those who go inside.</summary>
+        public Vector3 GetShelterSpot(int index)
+        {
+            const int perRow = 4;
+            const float spacing = 0.6f;
+            Vector3 front = (_spots[0] + _spots[_spots.Length - 1]) * 0.5f;
+            if (Type.Shelter == ShelterKind.GoInside)
+                return front;
+            var right = new Vector3(SpotForward.z, 0f, -SpotForward.x);
+            return front + right * ((index % perRow - (perRow - 1) * 0.5f) * spacing) - SpotForward * (index / perRow * spacing);
+        }
 
         public void Expect() => _expected++;
         public void Arrive(int person) => _queue.Add(person);

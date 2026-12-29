@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22df213f1c56f414b82c2e901f1f1960, type: 3}
+  m_Name: PedestrianSettings
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.PedestrianSettings
+  _characters:
+  - {fileID: 3871055168121557355, guid: e6f39499fb80f2a4b84d1c57789450b2, type: 3}
+  - {fileID: 7097537194998333880, guid: 379f70f9e40808647a8950e762aadef1, type: 3}
+  _maxPedestrians: 300
+  _walkingSide: 0
+  _minSpeed: 1.1
+  _maxSpeed: 1.5
+  _bodyRadius: 0.25
+  _minds:
+  - {fileID: 11400000, guid: 1d0563798af981f4bab8b9a39b6855ac, type: 2}
+  _wakeHour: 7
+  _bedHour: 23
+  _hourVariation: 1.5
+  _names:
+  - Aarav
+  - Aditi
+  - Anil
+  - Arjun
+  - Deepa
+  - Farhan
+  - Ishaan
+  - Kavita
+  - Kiran
+  - Lakshmi
+  - Meera
+  - Mohan
+  - Neha
+  - Nikhil
+  - Pooja
+  - Priya
+  - Rahul
+  - Ramesh
+  - Riya
+  - Salma
+  - Sanjay
+  - Sunita
+  - Vikram
+  - Zoya
+  _talkativeness: 0.5
+  _minTalkSeconds: 10
+  _maxTalkSeconds: 40
+  _maxTalkGroup: 4
+  _runSpeed: 3.5
+  _braveShare: 0.25
+  _visitChance: 0.5
+  _placeTypes:
+  - {fileID: 11400000, guid: 79f252d8d140b634c9d86f4d460be3b7, type: 2}
+  - {fileID: 11400000, guid: 6c16d48c055a98743819754f5f3b35b6, type: 2}
+  - {fileID: 11400000, guid: a07f3808dd6415145842c67f953b582c, type: 2}
+  - {fileID: 11400000, guid: 8539649c83cd7314696cbb0bfbd05b01, type: 2}
+  - {fileID: 11400000, guid: c1471fb4376ebd845946d1a1c9062cdf, type: 2}
+  - {fileID: 11400000, guid: ab4be613cacb5c0419ba615ac842cb98, type: 2}
+  _changesPerSecond: 5
+  _hiddenDistance: 200
+  _desktop:
+    _fullDetailDistance: 25
+    _maxFullDetail: 40
+    _visibleDistance: 120
+    _maxVisible: 200
+    _farAnimationRate: 20
+    _keepFrameRate: 60
+  _mobile:
+    _fullDetailDistance: 10
+    _maxFullDetail: 12
+    _visibleDistance: 45
+    _maxVisible: 40
+    _farAnimationRate: 12
+    _keepFrameRate: 72

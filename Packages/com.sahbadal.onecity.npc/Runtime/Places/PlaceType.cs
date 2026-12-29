@@ -2,6 +2,13 @@ using UnityEngine;
 
 namespace OneCity.Npc
 {
+    public enum ShelterKind
+    {
+        None,
+        StandUnder,
+        GoInside
+    }
+
     /// <summary>What people can do at a kind of place, such as a bench or a food stall.</summary>
     [CreateAssetMenu(menuName = "OneCity/Place Type", fileName = "PlaceType")]
     public sealed class PlaceType : ScriptableObject
@@ -40,6 +47,11 @@ namespace OneCity.Npc
         [Tooltip("On: workers go inside and cannot be seen. Off: they stand beside the front.")]
         [SerializeField] private bool _workInside;
 
+        [Header("Shelter")]
+        [Tooltip("Where people can go in an event such as rain. Go Inside works only during the opening hours.")]
+        [SerializeField] private ShelterKind _shelter = ShelterKind.None;
+        [SerializeField, Range(1, 60)] private int _shelterRoom = 6;
+
         public string ObjectNames => _objectNames;
         public float MinSeconds => Mathf.Min(_minSeconds, _maxSeconds);
         public float MaxSeconds => Mathf.Max(_minSeconds, _maxSeconds);
@@ -55,6 +67,8 @@ namespace OneCity.Npc
         public float CloseHour => _closeHour;
         public int Workers => _workers;
         public bool WorkInside => _workInside;
+        public ShelterKind Shelter => _shelter;
+        public int ShelterRoom => _shelterRoom;
 
         public bool IsOpen(float hour) => DayTime.IsBetween(hour, _openHour, _closeHour);
     }

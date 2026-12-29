@@ -135,6 +135,7 @@ namespace OneCity.Npc
             {
                 case PedestrianActivity.Working: return "Work";
                 case PedestrianActivity.Watching: return "Watch";
+                case PedestrianActivity.Reacting: return person.Speed < 0.1f ? person.Response.Animation : "";
                 case PedestrianActivity.Talking: return person.Talk.Speaker == person.Id ? "Talk" : "Listen";
             }
             if (person.Activity != PedestrianActivity.UsingPlace)
@@ -258,6 +259,7 @@ namespace OneCity.Npc
         public void RemoveAt(int index)
         {
             StopTalking(ref _people[index]);
+            LetGoOfEvent(ref _people[index]);
             if (_people[index].IsLeaving)
                 LeavingCount--;
             ForgetPlace(ref _people[index]);
@@ -270,11 +272,15 @@ namespace OneCity.Npc
         }
 
         /// <summary>Sends a person to an entrance. HasLeft becomes true when they get there.</summary>
-        public void Leave(int index)
+        public void Leave(int index) => Leave(index, true);
+
+        private void Leave(int index, bool endsEvent)
         {
             ref Pedestrian person = ref _people[index];
             if (person.IsLeaving)
                 return;
+            if (endsEvent)
+                LetGoOfEvent(ref person);
 
             person.IsLeaving = true;
             LeavingCount++;
@@ -298,6 +304,7 @@ namespace OneCity.Npc
                 _time += step;
                 _thoughtsLeft = ThoughtsPerStep;
                 ForgetOldDangers();
+                EndOldEvents();
                 _grid.Clear(Count);
                 for (int i = 0; i < Count; i++)
                 {
@@ -307,6 +314,7 @@ namespace OneCity.Npc
                 for (int i = 0; i < Count; i++)
                 {
                     NoticeDanger(ref _people[i]);
+                    NoticeEvents(i);
                     LookForCompany(i);
                     Move(i, step);
                 }
@@ -542,6 +550,14 @@ namespace OneCity.Npc
                 return;
             }
 
+            if (IsGoingForEvent(person))
+            {
+                person.From = node;
+                person.To = person.Route[person.RouteIndex];
+                KeepLateral(ref person);
+                return;
+            }
+
             bool isLateForWork = person.Resident != null && !person.IsOnDuty && !person.IsLeaving && ShouldWork(person.Resident);
             if (isLateForWork || (IsWandering(person) && TryThink(ref person, node)))
             {
@@ -559,6 +575,8 @@ namespace OneCity.Npc
             person.Node = node;
             if (person.IsLeaving)
                 person.HasLeft = true;
+            else if (IsGoingForEvent(person))
+                ArriveForEvent(ref person, node);
             else if (person.Place >= 0)
                 StartVisit(ref person);
             else if (person.Brain != null && person.Brain.HasPlan)
@@ -664,7 +682,7 @@ namespace OneCity.Npc
                             continue;
                         ref readonly Pedestrian person = ref _people[other];
                         bool isStaying = person.Activity == PedestrianActivity.GoingToSpot || person.Activity == PedestrianActivity.UsingPlace
-                            || person.Activity == PedestrianActivity.Watching;
+                            || person.Activity == PedestrianActivity.Watching || person.Activity == PedestrianActivity.Reacting;
                         Vector3 taken = isStaying ? person.Target : person.Position;
                         if (person.Id != id && person.Activity != PedestrianActivity.Walking && Flat(taken - position).sqrMagnitude < space * space)
                             return false;
@@ -697,6 +715,10 @@ namespace OneCity.Npc
 
                 case PedestrianActivity.Watching:
                     KeepWatching(index, dt);
+                    break;
+
+                case PedestrianActivity.Reacting:
+                    KeepReacting(index, dt);
                     break;
 
                 case PedestrianActivity.Waiting:
@@ -870,6 +892,7 @@ namespace OneCity.Npc
             ForgetPlace(ref person);
             person.RouteIndex = 0;
             int goal = person.IsLeaving ? PickExit(person, node)
+                : IsGoingForEvent(person) ? person.EventNode
                 : TryGoToWork(ref person) ? _places[person.Place].Node
                 : person.Brain != null ? PickGoalFor(ref person, node)
                 : TryPickPlace(ref person, node) ? _places[person.Place].Node

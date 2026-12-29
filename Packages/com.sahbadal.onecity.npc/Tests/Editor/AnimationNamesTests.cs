@@ -14,6 +14,9 @@ namespace OneCity.Npc.Tests
         [TestCase("Talking", "Talk")]
         [TestCase("Waving", "Greet")]
         [TestCase("Looking Around", "Look")]
+        [TestCase("Crouching Idle", "Hide")]
+        [TestCase("Terrified", "Scared")]
+        [TestCase("Cheer", "Cheer")]
         [TestCase("Backflip", "")]
         public void FileName_TellsWhatTheAnimationIsFor(string fileName, string meaning) =>
             Assert.That(AnimationNames.Guess(fileName), Is.EqualTo(meaning));

@@ -22,3 +22,5 @@
 - Only people near the player are drawn. The nearest ones are fully animated, those further away more cheaply, and everybody else goes on unseen.
 - Separate drawing limits for PC and for Meta Quest and phones, chosen by the build target.
 - Keeps the frame rate: less of the crowd is drawn while the game is too slow.
+- Crowd Events: rain, an explosion, a festival or your own. For each one you set how many people carry on, run away, stop, take shelter, gather or go home.
+- People can hold things such as umbrellas, and shops, offices and bus stops give shelter.

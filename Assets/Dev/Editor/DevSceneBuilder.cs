@@ -17,6 +17,7 @@ namespace OneCity.Dev.Editor
         private const string SettingsFolder = "Assets/Dev/Settings";
         private const string MaterialFolder = "Assets/Dev/Materials";
         private const string CharacterFolder = "Assets/Dev/Characters";
+        private const string SoundFolder = "Assets/Dev/Sounds";
 
         private const int BlocksPerSide = 3;
         private const float BlockSize = 18f;
@@ -171,10 +172,49 @@ namespace OneCity.Dev.Editor
             BuildLivingCity("09_Player", folder, true, true, true);
         }
 
-        private static void BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals, bool hasPlayer = false, bool canWalk = false)
+        [MenuItem("Tools/OneCity Dev/Build Scene 10 - Events")]
+        private static void BuildEventsScene()
+        {
+            string folder = $"{SettingsFolder}/Events";
+            var settings = SettingsAssets.LoadOrCreate<PedestrianSettings>(folder);
+            if (AssetDatabase.IsValidFolder($"{CharacterFolder}/Animations"))
+                Debug.Log($"[OneCity] {CharacterMaker.Make(CharacterFolder, settings)}");
+            if (!BuildLivingCity("10_Events", folder, true, true, true))
+                return;
+
+            foreach (CrowdEvent crowdEvent in StarterEvents.LoadOrCreate($"{folder}/Events"))
+            {
+                AddSounds(crowdEvent);
+                var cityEvent = new GameObject(crowdEvent.name).AddComponent<CityEvent>();
+                var data = new SerializedObject(cityEvent);
+                data.FindProperty("_event").objectReferenceValue = crowdEvent;
+                GameObject effect = DevEffects.Create(crowdEvent.name, cityEvent.transform, GetMaterial);
+                effect.SetActive(false);
+                data.FindProperty("_effect").objectReferenceValue = effect;
+                data.ApplyModifiedPropertiesWithoutUndo();
+            }
+            Scene scene = SceneManager.GetActiveScene();
+            EditorSceneManager.SaveScene(scene, scene.path);
+        }
+
+        // Every sound in this folder is used as a scream.
+        private static void AddSounds(CrowdEvent crowdEvent)
+        {
+            if (crowdEvent.name != "Explosion" || !AssetDatabase.IsValidFolder(SoundFolder))
+                return;
+            var sounds = new List<AudioClip>();
+            foreach (string guid in AssetDatabase.FindAssets("t:AudioClip", new[] { SoundFolder }))
+                sounds.Add(AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(guid)));
+            foreach (CrowdEvent.Response response in crowdEvent.Responses)
+                response.Sounds = sounds.ToArray();
+            EditorUtility.SetDirty(crowdEvent);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static bool BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals, bool hasPlayer = false, bool canWalk = false)
         {
             if (!TryStartScene(sceneName, new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
-                return;
+                return false;
 
             var city = new WarpedCity();
             Transform root = CreateWarpedCity(city);
@@ -223,6 +263,7 @@ namespace OneCity.Dev.Editor
                 hud.AddComponent<CrowdView>();
             Selection.activeGameObject = CityWorldCreator.Create(SettingsFolder).gameObject;
             EditorSceneManager.SaveScene(scene, path);
+            return true;
         }
 
         private static void AddColliders(Transform city)
