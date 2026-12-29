@@ -34,6 +34,17 @@ namespace OneCity.Npc.Editor
                 float stride = MeasureStride(clips[AnimationNames.Walk], instance, foot, out float lowestFoot, out float highestHead);
                 bool canWalk = stride > 0.25f && stride < 2f && lowestFoot > -0.15f && lowestFoot < 0.3f && highestHead < restHead * 1.15f;
 
+                Quaternion restLeft = MeasureRest(character, HumanBodyBones.LeftFoot);
+                Quaternion restRight = MeasureRest(character, HumanBodyBones.RightFoot);
+                string tilt = "";
+                foreach (string moving in new[] { AnimationNames.Walk, AnimationNames.Run })
+                {
+                    if (!clips.TryGetValue(moving, out AnimationClip clip))
+                        continue;
+                    tilt += $" {moving} left {MeasureTilt(clip, instance, foot, restLeft):F0}, right "
+                        + $"{MeasureTilt(clip, instance, animator.GetBoneTransform(HumanBodyBones.RightFoot), restRight):F0}.";
+                }
+
                 float sitHips = 0f;
                 bool canSit = true;
                 if (clips.TryGetValue("Sit", out AnimationClip sit))
@@ -45,13 +56,38 @@ namespace OneCity.Npc.Editor
 
                 report.AppendLine($"  {character.name}: scale {animator.humanScale:F3}, head {restHead:F2} -> {idleHead:F2}, hand drop {handDrop:F2}, size {size}, "
                     + $"stride {stride:F2}, lowest foot {lowestFoot:F2}, sitting hips {restHips:F2} -> {sitHips:F2}. "
-                    + $"Stands: {canStand}, walks: {canWalk}, sits: {canSit}");
+                    + $"Stands: {canStand}, walks: {canWalk}, sits: {canSit}. Foot tilt in degrees:{tilt}");
                 return canStand && canWalk && canSit;
             }
             finally
             {
                 Object.DestroyImmediate(instance);
             }
+        }
+
+        private static Quaternion MeasureRest(GameObject character, HumanBodyBones bone)
+        {
+            GameObject instance = Object.Instantiate(character, Vector3.zero, Quaternion.identity);
+            Quaternion rest = instance.GetComponent<Animator>().GetBoneTransform(bone).rotation;
+            Object.DestroyImmediate(instance);
+            return rest;
+        }
+
+        // How far the sole is from flat at the moment when the foot stands on the ground.
+        private static float MeasureTilt(AnimationClip clip, GameObject instance, Transform foot, Quaternion rest)
+        {
+            const int samples = 24;
+            float tilt = float.MaxValue;
+            float lowest = float.MaxValue;
+            for (int i = 0; i < samples; i++)
+            {
+                clip.SampleAnimation(instance, clip.length * i / samples);
+                if (foot.position.y >= lowest)
+                    continue;
+                lowest = foot.position.y;
+                tilt = Vector3.Angle(foot.rotation * Quaternion.Inverse(rest) * Vector3.up, Vector3.up);
+            }
+            return tilt;
         }
 
         /// <summary>Metres per second at which the feet of this animation do not slide. Each foot covers one stride per loop.</summary>

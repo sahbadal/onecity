@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace OneCity.Npc
 {
@@ -20,7 +21,13 @@ namespace OneCity.Npc
 
         private readonly HashSet<int> _bools = new HashSet<int>();
         private Animator _animator;
-        private Renderer _renderer;
+        private Renderer[] _renderers;
+        private ShadowCastingMode[] _shadows;
+        private AnimatorCullingMode _culling;
+        private Detail _detail = Detail.Full;
+        private float _animationInterval;
+        private float _animationTime;
+        private bool _isNew = true;
         private bool _hasSpeed;
         private bool _hasOffset;
         private bool _isGreeting;
@@ -46,7 +53,11 @@ namespace OneCity.Npc
                 return;
 
             _animator.applyRootMotion = false;
-            _renderer = GetComponentInChildren<Renderer>();
+            // Kept while hidden, so that nothing is forgotten when the level of detail changes.
+            _animator.keepAnimatorStateOnDisable = true;
+            _culling = _animator.cullingMode;
+            _renderers = GetComponentsInChildren<Renderer>();
+            _shadows = System.Array.ConvertAll(_renderers, part => part.shadowCastingMode);
             foreach (AnimatorControllerParameter parameter in _animator.parameters)
             {
                 _hasSpeed |= parameter.nameHash == s_speed && parameter.type == AnimatorControllerParameterType.Float;
@@ -58,27 +69,61 @@ namespace OneCity.Npc
 
         private void OnEnable()
         {
+            _isNew = true;
             if (_hasOffset)
                 _animator.SetFloat(s_offset, Random.value);
         }
 
-        // An Animator forgets its parameters when it is switched off.
-        private void OnDisable()
+        /// <summary>Ends every animation. Needed before the body is switched off, because the Animator remembers.</summary>
+        internal void Rest()
         {
-            _shownAnimation = "";
-            _isGreeting = false;
+            if (_animator == null || !gameObject.activeSelf)
+                return;
+            SetAnimation("");
+            SetGreeting(false);
+        }
+
+        /// <param name="farAnimationRate">Times per second that a body with low detail moves its arms and legs.</param>
+        internal void SetDetail(Detail detail, float farAnimationRate)
+        {
+            _animationInterval = 1f / farAnimationRate;
+            if (detail == _detail)
+                return;
+            _detail = detail;
+            if (_animator == null)
+                return;
+
+            // With low detail this script moves the Animator, less often than once per frame.
+            bool isFull = detail == Detail.Full;
+            _animator.enabled = isFull;
+            _animator.cullingMode = isFull ? _culling : AnimatorCullingMode.AlwaysAnimate;
+            _animationTime = Random.value * _animationInterval;
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                // Uses the simpler shapes that Unity made at import earlier than usual.
+                _renderers[i].meshLodSelectionBias = isFull ? 0f : 1f;
+                _renderers[i].shadowCastingMode = isFull ? _shadows[i] : ShadowCastingMode.Off;
+                if (_renderers[i] is SkinnedMeshRenderer skin)
+                    skin.quality = isFull ? SkinQuality.Auto : SkinQuality.Bone2;
+            }
         }
 
         internal void Show(in Pedestrian person, string animation, bool isSitting, bool isGreeting)
         {
             if (person.IsInside == gameObject.activeSelf)
+            {
+                Rest();
                 gameObject.SetActive(!person.IsInside);
+            }
             if (person.IsInside)
                 return;
 
             transform.SetPositionAndRotation(person.Position, Quaternion.LookRotation(person.Forward));
-            if (_hasSpeed)
+            if (_hasSpeed && _isNew)
+                _animator.SetFloat(s_speed, person.Speed);
+            else if (_hasSpeed)
                 _animator.SetFloat(s_speed, person.Speed, SpeedSmoothing, Time.deltaTime);
+            _isNew = false;
 
             if (_animator == null)
             {
@@ -88,10 +133,29 @@ namespace OneCity.Npc
 
             SetAnimation(animation);
             // Separate from the rest, so that someone can greet while sitting or walking.
-            if (isGreeting == _isGreeting)
+            SetGreeting(isGreeting);
+            if (_detail == Detail.Low)
+                AnimateNowAndThen();
+        }
+
+        private void AnimateNowAndThen()
+        {
+            _animationTime += Time.deltaTime;
+            if (_animationTime < _animationInterval || !IsVisible())
                 return;
-            _isGreeting = isGreeting;
-            SetBool("Greet", isGreeting);
+            // After a while out of view the rest does not matter.
+            _animator.Update(Mathf.Min(_animationTime, 0.5f));
+            _animationTime = 0f;
+        }
+
+        private bool IsVisible()
+        {
+            foreach (Renderer part in _renderers)
+            {
+                if (part.isVisible)
+                    return true;
+            }
+            return _renderers.Length == 0;
         }
 
         /// <summary>Turns the head towards a point, or back to normal when there is nothing to look at.</summary>
@@ -105,8 +169,8 @@ namespace OneCity.Npc
         // After the Animator has posed the head for this frame.
         private void LateUpdate()
         {
-            // Out of view the Animator rests, and turning a head that nobody resets would wind it up.
-            if (_head == null || (_renderer != null && !_renderer.isVisible))
+            // The Animator must reset the head every frame, or turning it would wind it up.
+            if (_head == null || (_animator != null && (_detail != Detail.Full || !IsVisible())))
                 return;
 
             _lookWeight = Mathf.MoveTowards(_lookWeight, _isLooking ? 1f : 0f, Time.deltaTime * HeadTurnSpeed * 0.5f);
@@ -155,6 +219,14 @@ namespace OneCity.Npc
             SetBool(_shownAnimation, false);
             SetBool(animation, true);
             _shownAnimation = animation;
+        }
+
+        private void SetGreeting(bool isGreeting)
+        {
+            if (isGreeting == _isGreeting)
+                return;
+            _isGreeting = isGreeting;
+            SetBool("Greet", isGreeting);
         }
 
         private void SetBool(string parameter, bool isOn)

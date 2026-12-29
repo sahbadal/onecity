@@ -19,3 +19,6 @@
 - People look at the player and greet someone who comes close. `PlayerGreeted` lets a dialogue system take over.
 - Hurry makes everybody faster and less talkative, for example in the rain.
 - Character Maker: turns a folder of characters and animations into ready pedestrians.
+- Only people near the player are drawn. The nearest ones are fully animated, those further away more cheaply, and everybody else goes on unseen.
+- Separate drawing limits for PC and for Meta Quest and phones, chosen by the build target.
+- Keeps the frame rate: less of the crowd is drawn while the game is too slow.

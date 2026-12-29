@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -26,7 +27,8 @@ namespace OneCity.Npc.Editor
             importer.importAnimation = false;
             importer.importCameras = false;
             importer.importLights = false;
-            importer.generateMeshLods = false;
+            // Simpler shapes for people further away. Unity picks one by size on screen.
+            importer.generateMeshLods = true;
             importer.globalScale = 1f;
             importer.ExtractTextures(textureFolder);
             importer.SaveAndReimport();
@@ -41,19 +43,64 @@ namespace OneCity.Npc.Editor
             importer.SaveAndReimport();
         }
 
-        /// <summary>Lets Unity turn the animation into a human one. Works for every skeleton that Unity recognises.</summary>
-        public static AnimationClip ImportAnimation(string path, string meaning)
+        /// <summary>The avatar of a character with the same skeleton as this animation file, or null.</summary>
+        public static Avatar FindAvatar(string animationPath, IEnumerable<string> characterPaths)
+        {
+            var bones = new Dictionary<string, Transform>();
+            foreach (Transform bone in AssetDatabase.LoadAssetAtPath<GameObject>(animationPath).GetComponentsInChildren<Transform>(true))
+                bones[bone.name] = bone;
+
+            foreach (string path in characterPaths)
+            {
+                var character = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (character.TryGetComponent(out Animator animator) && animator.avatar != null && HasSameBones(character, animator.avatar, bones))
+                    return animator.avatar;
+            }
+            return null;
+        }
+
+        private static bool HasSameBones(GameObject character, Avatar avatar, Dictionary<string, Transform> bones)
+        {
+            const float tolerance = 0.05f;
+            var own = new Dictionary<string, Transform>();
+            foreach (Transform bone in character.GetComponentsInChildren<Transform>(true))
+                own[bone.name] = bone;
+
+            foreach (HumanBone human in avatar.humanDescription.human)
+            {
+                if (!bones.TryGetValue(human.boneName, out Transform other) || !own.TryGetValue(human.boneName, out Transform bone))
+                    return false;
+                // The hips move in the animation. All other bones keep their length.
+                float length = bone.localPosition.magnitude;
+                if (human.humanName != "Hips" && Mathf.Abs(length - other.localPosition.magnitude) > length * tolerance + 0.001f)
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>Lets Unity turn the animation into a human one.</summary>
+        /// <param name="avatar">
+        /// Of a character with the same skeleton. Without it Unity takes the first frame for the normal pose,
+        /// and a foot that is bent in that frame stays bent on every character.
+        /// </param>
+        public static AnimationClip ImportAnimation(string path, string meaning, Avatar avatar)
         {
             // Starts clean. Leftovers of an earlier import can give a clip in which nothing moves.
             ModelImporter importer = Get(path);
             importer.animationType = ModelImporterAnimationType.Generic;
             importer.avatarSetup = ModelImporterAvatarSetup.NoAvatar;
+            importer.sourceAvatar = null;
             importer.importAnimation = true;
             importer.clipAnimations = new ModelImporterClipAnimation[0];
             importer.SaveAndReimport();
 
             importer = Get(path);
             MakeHuman(importer);
+            if (avatar != null)
+            {
+                importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                importer.sourceAvatar = avatar;
+            }
             importer.SaveAndReimport();
 
             // Now the skeleton is known, and the clips can be set up for it.

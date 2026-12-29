@@ -118,6 +118,8 @@ namespace OneCity.Npc.Editor
         // Each person starts at another moment of the clip, so a crowd never walks in step.
         private static void UseOffset(AnimatorState state)
         {
+            // Puts the feet where the animation had them. Legs of another shape would stand too wide or tilt.
+            state.iKOnFeet = true;
             state.cycleOffsetParameterActive = true;
             state.cycleOffsetParameter = "Offset";
         }

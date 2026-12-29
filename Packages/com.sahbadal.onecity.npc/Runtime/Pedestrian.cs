@@ -42,6 +42,28 @@ namespace OneCity.Npc
 
         public bool IsFleeing { get; internal set; }
 
+        /// <summary>What this person is doing, in words.</summary>
+        public string Describe()
+        {
+            if (IsFleeing)
+                return "Running away!";
+            if (IsLeaving)
+                return "Going home";
+            if (IsOnDuty && Activity != PedestrianActivity.Working)
+                return "Going to work";
+            string action = Brain != null && Brain.HasPlan ? Brain.Mind.GetActionName(Brain.Plan[Brain.CurrentStep]) : null;
+            switch (Activity)
+            {
+                case PedestrianActivity.Talking: return "Talking";
+                case PedestrianActivity.Watching: return "Watching what is going on";
+                case PedestrianActivity.Working: return IsInside ? "Working inside" : "Working";
+                case PedestrianActivity.Waiting: return "Waiting in line";
+                case PedestrianActivity.GoingToSpot: return "Stepping up";
+                case PedestrianActivity.UsingPlace: return action ?? "Busy";
+                default: return action != null ? $"On the way: {action}" : "Strolling";
+            }
+        }
+
         internal Conversation Talk;
         internal double NextMeeting;
         internal double TalkAgainAt;

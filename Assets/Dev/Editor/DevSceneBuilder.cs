@@ -161,7 +161,17 @@ namespace OneCity.Dev.Editor
             BuildLivingCity("08_Characters", folder, true, true);
         }
 
-        private static void BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals, bool hasPlayer = false)
+        [MenuItem("Tools/OneCity Dev/Build Scene 09 - Player")]
+        private static void BuildPlayerScene()
+        {
+            string folder = $"{SettingsFolder}/Player";
+            var settings = SettingsAssets.LoadOrCreate<PedestrianSettings>(folder);
+            if (AssetDatabase.IsValidFolder($"{CharacterFolder}/Animations"))
+                Debug.Log($"[OneCity] {CharacterMaker.Make(CharacterFolder, settings)}");
+            BuildLivingCity("09_Player", folder, true, true, true);
+        }
+
+        private static void BuildLivingCity(string sceneName, string settingsFolder, bool hasGoals, bool hasPlayer = false, bool canWalk = false)
         {
             if (!TryStartScene(sceneName, new Vector3(0f, 45f, -70f), 40f, out Scene scene, out string path))
                 return;
@@ -203,19 +213,36 @@ namespace OneCity.Dev.Editor
             zone.ApplyModifiedPropertiesWithoutUndo();
 
             if (hasPlayer)
-                AddPlayerAndAlarm(city);
+                AddPlayerAndAlarm(city, canWalk);
+            if (canWalk)
+                AddColliders(root);
 
-            new GameObject("Hud").AddComponent<CityHud>();
+            GameObject hud = new GameObject("Hud");
+            hud.AddComponent<CityHud>();
+            if (canWalk)
+                hud.AddComponent<CrowdView>();
             Selection.activeGameObject = CityWorldCreator.Create(SettingsFolder).gameObject;
             EditorSceneManager.SaveScene(scene, path);
         }
 
-        private static void AddPlayerAndAlarm(WarpedCity city)
+        private static void AddColliders(Transform city)
+        {
+            foreach (MeshFilter filter in city.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!filter.TryGetComponent(out Collider _))
+                    filter.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
+            }
+        }
+
+        private static void AddPlayerAndAlarm(WarpedCity city, bool canWalk)
         {
             WarpedCity.Prop stall = city.Props.Find(prop => prop.Name == "Food Stall");
             // The back of the stall is against the wall, so the street is on its other side.
             Vector3 street = stall.Position + stall.Rotation * new Vector3(0f, 0f, -1.8f);
-            CreatePlayer(new Vector3(street.x, street.y + 0.4f, street.z));
+            if (canWalk)
+                CreateWalkingPlayer(new Vector3(street.x, street.y + 0.2f, street.z));
+            else
+                CreatePlayer(new Vector3(street.x, street.y + 0.4f, street.z));
 
             var alarm = new GameObject("Crowd Alarm (press Set off)").AddComponent<CrowdAlarm>();
             alarm.transform.position = street + stall.Rotation * new Vector3(6f, 0f, -3f);
@@ -223,6 +250,26 @@ namespace OneCity.Dev.Editor
             // Close enough to see faces turn.
             Vector3 view = street + stall.Rotation * new Vector3(0f, 0f, -20f) + Vector3.up * 13f;
             Camera.main.transform.SetPositionAndRotation(view, Quaternion.LookRotation(street - view));
+        }
+
+        private static void CreateWalkingPlayer(Vector3 position)
+        {
+            var player = new GameObject("Player");
+            player.transform.position = position;
+            var controller = player.AddComponent<CharacterController>();
+            controller.center = new Vector3(0f, 0.93f, 0f);
+            controller.height = 1.8f;
+            controller.radius = 0.3f;
+            player.AddComponent<CrowdObstacle>();
+            player.AddComponent<DevPlayer>();
+
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            Object.DestroyImmediate(body.GetComponent<Collider>());
+            body.name = "Body";
+            body.transform.SetParent(player.transform, false);
+            body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+            body.transform.localScale = new Vector3(0.5f, 0.9f, 0.5f);
+            body.GetComponent<Renderer>().sharedMaterial = GetMaterial("Player", new Color(0.9f, 0.2f, 0.2f));
         }
 
         private static void CreatePlayer(Vector3 position)

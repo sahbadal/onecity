@@ -70,7 +70,7 @@ namespace OneCity.Npc.Editor
                 ? $"{resident.JobName}, {ToTime(resident.WorkStart)} to {ToTime(resident.WorkEnd)}"
                 : "None");
             EditorGUILayout.LabelField("Awake", $"{ToTime(resident.WakeHour)} to {ToTime(resident.BedHour)}");
-            EditorGUILayout.LabelField("Now", Describe(person));
+            EditorGUILayout.LabelField("Now", person.Describe());
             if (person.Brain == null)
                 EditorGUILayout.HelpBox("This person has no mind. Select the Pedestrian System and press 'Give people goals'.", MessageType.Info);
             else
@@ -79,26 +79,6 @@ namespace OneCity.Npc.Editor
         }
 
         private static string ToTime(float hour) => $"{(int)hour:00}:{(int)(hour * 60f) % 60:00}";
-
-        private static string Describe(Pedestrian person)
-        {
-            if (person.IsFleeing)
-                return "Running away!";
-            if (person.IsLeaving)
-                return "Going home";
-            if (person.IsOnDuty && person.Activity != PedestrianActivity.Working)
-                return "Going to work";
-            switch (person.Activity)
-            {
-                case PedestrianActivity.Talking: return "Talking";
-                case PedestrianActivity.Watching: return "Watching what is going on";
-                case PedestrianActivity.Working: return person.IsInside ? "Working inside" : "Working";
-                case PedestrianActivity.Waiting: return "Waiting in line";
-                case PedestrianActivity.GoingToSpot: return "Stepping up";
-                case PedestrianActivity.UsingPlace: return "Busy";
-                default: return person.Brain != null && person.Brain.HasPlan ? "On the way" : "Strolling";
-            }
-        }
 
         private static void DrawBrain(Brain brain)
         {

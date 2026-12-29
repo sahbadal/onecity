@@ -11,6 +11,7 @@ namespace OneCity.Npc
         private const float CloseToViewer = 6f;
         private const int SpawnAttempts = 8;
         private const float MaxPlaceDistance = 8f;
+        private const float DetailInterval = 0.2f;
 
         [SerializeField] private PathNetwork _network;
         [SerializeField] private PedestrianSettings _settings;
@@ -18,10 +19,17 @@ namespace OneCity.Npc
         [Tooltip("1 = normal. Higher makes everybody walk faster and talk less, for example in the rain.")]
         [SerializeField, Range(0.5f, 2f)] private float _hurry = 1f;
 
-        [Tooltip("Whose eyes to hide arrivals from. Empty = the main camera.")]
+        [Tooltip("Which drawing limits of the settings to use. Automatic follows the build target.")]
+        [SerializeField] private CrowdPlatform _platform = CrowdPlatform.Automatic;
+
+        [Tooltip("The player's eyes. People are drawn near them and arrive out of their sight. Empty = the main camera.")]
         [SerializeField] private Camera _viewer;
 
+        // One entry per person. The body is null while the person is not drawn.
         private readonly List<PedestrianBody> _bodies = new List<PedestrianBody>();
+        private readonly List<Detail> _details = new List<Detail>();
+        private readonly DetailPicker _picker = new DetailPicker();
+        private readonly FrameGuard _guard = new FrameGuard();
         private readonly Plane[] _viewPlanes = new Plane[6];
 
         private readonly List<Place> _places = new List<Place>();
@@ -35,12 +43,35 @@ namespace OneCity.Npc
         private System.Predicate<Resident> _shouldWork;
         private Camera _activeViewer;
         private float _changeBudget;
+        private float _nextDetailUpdate;
         private bool _fillNow;
 
         /// <summary>Raised when someone greets the player. A dialogue system can start from here.</summary>
         public event System.Action<PedestrianBody, Resident> PlayerGreeted;
 
+        /// <summary>Everybody who is out or at work, drawn or not.</summary>
         public int Count => _simulation?.Count ?? 0;
+
+        /// <summary>People who have a body now.</summary>
+        public int DrawnCount { get; private set; }
+
+        public int FullDetailCount { get; private set; }
+
+        public CrowdPlatform Platform
+        {
+            get => _platform;
+            set
+            {
+                _platform = value;
+                _nextDetailUpdate = 0f;
+            }
+        }
+
+        /// <summary>Below 1 while less of the crowd is drawn to keep the frame rate.</summary>
+        public float DrawnShare => _guard.Share;
+
+        /// <summary>The drawing limits in use.</summary>
+        public CrowdDrawing Drawing => _settings.GetDrawing(_platform);
 
         public float Hurry
         {
@@ -123,9 +154,12 @@ namespace OneCity.Npc
             _simulation.Hurry = _hurry;
             _simulation.Talkativeness = _settings.Talkativeness / (_hurry * _hurry);
             _simulation.Step(Time.deltaTime);
+            UpdateDetail();
 
             for (int i = 0; i < _bodies.Count; i++)
             {
+                if (_bodies[i] == null)
+                    continue;
                 string animation = _simulation.GetAnimation(i, out bool isSitting);
                 bool isGreeting = UpdateAttention(i, obstacles);
                 _bodies[i].Show(_simulation[i], animation, isSitting, isGreeting);
@@ -163,7 +197,65 @@ namespace OneCity.Npc
             return index >= 0;
         }
 
-        public PedestrianBody GetRandomBody() => _bodies.Count > 0 ? _bodies[Random.Range(0, _bodies.Count)] : null;
+        /// <summary>Goes through everybody, from 0 to Count. The body is null while the person is not drawn.</summary>
+        public Pedestrian GetPerson(int index, out PedestrianBody body)
+        {
+            body = _bodies[index];
+            return _simulation[index];
+        }
+
+        /// <summary>Someone who is drawn now, or null.</summary>
+        public PedestrianBody GetRandomBody()
+        {
+            int start = Random.Range(0, Mathf.Max(1, Count));
+            for (int i = 0; i < Count; i++)
+            {
+                PedestrianBody body = _bodies[(start + i) % Count];
+                if (body != null)
+                    return body;
+            }
+            return null;
+        }
+
+        private void UpdateDetail()
+        {
+            _guard.Update(Time.unscaledDeltaTime, Drawing.KeepFrameRate);
+            if (Time.time < _nextDetailUpdate)
+                return;
+            _nextDetailUpdate = Time.time + DetailInterval;
+
+            CrowdDrawing drawing = Drawing;
+            Vector3 viewer = _activeViewer != null ? _activeViewer.transform.position : transform.position;
+            _picker.Pick(_simulation, viewer, drawing, _guard.Share, _details);
+
+            DrawnCount = 0;
+            FullDetailCount = 0;
+            // Bodies are given back first, so that others can take them.
+            for (int i = 0; i < _bodies.Count; i++)
+            {
+                if (_details[i] == Detail.Hidden)
+                    ReleaseBody(i);
+            }
+            for (int i = 0; i < _bodies.Count; i++)
+            {
+                if (_details[i] == Detail.Hidden)
+                    continue;
+                if (_bodies[i] == null)
+                    _bodies[i] = _pool.Get(_simulation[i].Resident.Character);
+                _bodies[i].SetDetail(_details[i], drawing.FarAnimationRate);
+                DrawnCount++;
+                if (_details[i] == Detail.Full)
+                    FullDetailCount++;
+            }
+        }
+
+        private void ReleaseBody(int index)
+        {
+            if (_bodies[index] == null)
+                return;
+            _pool.Release(_bodies[index]);
+            _bodies[index] = null;
+        }
 
         private void UpdateTime()
         {
@@ -289,6 +381,7 @@ namespace OneCity.Npc
 
         private void OnTimeJumped()
         {
+            _nextDetailUpdate = 0f;
             _fillNow = true;
             UpdateTime();
             _simulation.SkipTime(_simulation.CityHours);
@@ -346,7 +439,7 @@ namespace OneCity.Npc
             for (int i = 0; i < _roster.WorkerCount; i++)
             {
                 if (_simulation.ShouldWork(_roster[i]) && _simulation.TryAddAtWork(_roster[i]))
-                    AddBody(_roster[i]);
+                    AddEntry();
             }
 
             int free = 0;
@@ -355,7 +448,7 @@ namespace OneCity.Npc
                 Resident resident = _roster.PickFree(_world.Clock.Hour, _shouldWork);
                 if (resident == null || !_simulation.TryAddAlongPath(_simulation.PickNode(), resident))
                     continue;
-                AddBody(resident);
+                AddEntry();
                 free++;
             }
         }
@@ -411,18 +504,25 @@ namespace OneCity.Npc
 
             if (node < 0 || !_simulation.TryAddAtNode(node, resident))
                 return false;
-            AddBody(resident);
+            AddEntry();
             return true;
         }
 
-        private void AddBody(Resident resident) => _bodies.Add(_pool.Get(resident.Character));
+        // The body follows as soon as the person is near enough.
+        private void AddEntry()
+        {
+            _bodies.Add(null);
+            _details.Add(Detail.Hidden);
+        }
 
         private void Remove(int index)
         {
-            _pool.Release(_bodies[index]);
+            ReleaseBody(index);
             int last = _bodies.Count - 1;
             _bodies[index] = _bodies[last];
             _bodies.RemoveAt(last);
+            _details[index] = _details[last];
+            _details.RemoveAt(last);
             _simulation.RemoveAt(index);
         }
 
@@ -439,7 +539,7 @@ namespace OneCity.Npc
                 return true;
 
             float distance = Vector3.Distance(position, _activeViewer.transform.position);
-            if (distance > _settings.HiddenDistance)
+            if (distance > Mathf.Min(_settings.HiddenDistance, Drawing.VisibleDistance * _guard.Share * 1.1f))
                 return true;
 
             // Larger than a person, because each VR eye sees a little past the camera's own view.

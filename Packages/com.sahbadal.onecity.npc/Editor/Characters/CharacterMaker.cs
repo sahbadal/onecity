@@ -83,14 +83,27 @@ namespace OneCity.Npc.Editor
         // Returns null if a character does not move correctly with them.
         private static Dictionary<string, AnimationClip> MakeClips(List<string> characters, Dictionary<string, string> animations, StringBuilder report)
         {
+            Dictionary<string, AnimationClip> clips = ImportAnimations(characters, animations, true, report);
+            if (AreHealthy(characters, clips, report))
+                return clips;
+
+            report.AppendLine("Trying again with the skeleton of each animation file.");
+            clips = ImportAnimations(characters, animations, false, report);
+            return AreHealthy(characters, clips, report) ? clips : null;
+        }
+
+        private static Dictionary<string, AnimationClip> ImportAnimations(List<string> characters, Dictionary<string, string> animations,
+            bool useCharacters, StringBuilder report)
+        {
             var clips = new Dictionary<string, AnimationClip>();
             foreach (KeyValuePair<string, string> pair in animations)
             {
                 EditorUtility.DisplayProgressBar("OneCity Characters", $"Animation: {pair.Key}", 0.3f + 0.4f * clips.Count / animations.Count);
-                clips.Add(pair.Key, CharacterImporter.ImportAnimation(pair.Value, pair.Key));
+                Avatar avatar = useCharacters ? CharacterImporter.FindAvatar(pair.Value, characters) : null;
+                clips.Add(pair.Key, CharacterImporter.ImportAnimation(pair.Value, pair.Key, avatar));
+                report.AppendLine($"{pair.Key}: skeleton of {(avatar != null ? avatar.name : "the animation file, so feet may tilt")}");
             }
-            report.AppendLine($"Animations: {string.Join(", ", clips.Keys)}");
-            return AreHealthy(characters, clips, report) ? clips : null;
+            return clips;
         }
 
         private static bool AreHealthy(List<string> characters, Dictionary<string, AnimationClip> clips, StringBuilder report)

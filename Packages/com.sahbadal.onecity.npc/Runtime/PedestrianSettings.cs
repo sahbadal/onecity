@@ -20,8 +20,8 @@ namespace OneCity.Npc
 
         [Header("Walking")]
         [SerializeField] private WalkingSide _walkingSide = WalkingSide.Left;
-        [SerializeField, Min(0.1f)] private float _minSpeed = 0.9f;
-        [SerializeField, Min(0.1f)] private float _maxSpeed = 1.35f;
+        [SerializeField, Min(0.1f)] private float _minSpeed = 1.1f;
+        [SerializeField, Min(0.1f)] private float _maxSpeed = 1.5f;
         [SerializeField, Range(0.1f, 1f)] private float _bodyRadius = 0.25f;
 
         [Header("Goals")]
@@ -65,6 +65,12 @@ namespace OneCity.Npc
         [Tooltip("Beyond this distance people may appear or disappear even in view.")]
         [SerializeField, Min(1f)] private float _hiddenDistance = 60f;
 
+        [Header("Drawing")]
+        [Tooltip("Used on PC.")]
+        [SerializeField] private CrowdDrawing _desktop = new CrowdDrawing(25f, 40, 120f, 200, 20f, 60f);
+        [Tooltip("Used on Meta Quest and phones.")]
+        [SerializeField] private CrowdDrawing _mobile = new CrowdDrawing(10f, 12, 45f, 40, 12f, 72f);
+
         public IReadOnlyList<GameObject> Characters => _characters;
         public int MaxPedestrians => _maxPedestrians;
         public WalkingSide WalkingSide => _walkingSide;
@@ -86,5 +92,25 @@ namespace OneCity.Npc
         public List<PlaceType> PlaceTypes => _placeTypes;
         public float ChangesPerSecond => _changesPerSecond;
         public float HiddenDistance => _hiddenDistance;
+
+        public CrowdDrawing GetDrawing(CrowdPlatform platform)
+        {
+            if (platform == CrowdPlatform.Automatic)
+                platform = IsMobileBuild ? CrowdPlatform.Mobile : CrowdPlatform.Desktop;
+            return platform == CrowdPlatform.Mobile ? _mobile : _desktop;
+        }
+
+        // Follows the build target, so the Editor shows what the device will show.
+        private static bool IsMobileBuild
+        {
+            get
+            {
+#if UNITY_ANDROID || UNITY_IOS
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
     }
 }

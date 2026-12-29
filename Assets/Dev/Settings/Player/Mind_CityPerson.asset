@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4860c10f7be4834408cbb94b45d94267, type: 3}
+  m_Name: Mind_CityPerson
+  m_EditorClassIdentifier: OneCity.Npc::OneCity.Npc.NpcMind
+  _needs:
+  - Name: Hunger
+    HoursToFull: 8
+  - Name: Tiredness
+    HoursToFull: 6
+  - Name: Boredom
+    HoursToFull: 5
+  _goals:
+  - Name: Eat
+    Need: Hunger
+    Wants: Fed
+    StartsAt: 0.5
+    Importance: 1.3
+  - Name: Rest
+    Need: Tiredness
+    Wants: Rested
+    StartsAt: 0.6
+    Importance: 1
+  - Name: Have Fun
+    Need: Boredom
+    Wants: Amused
+    StartsAt: 0.5
+    Importance: 0.8
+  _actions:
+  - {fileID: 11400000, guid: 6cbe4af87389a724ba9854392f53da9d, type: 2}
+  - {fileID: 11400000, guid: 58bf4d7ff2dc8b54b887609b2f05754e, type: 2}
+  - {fileID: 11400000, guid: 5076c7049f689364ab74f9600ec48381, type: 2}
+  - {fileID: 11400000, guid: b18e93003ffa4d042ac85bb6a5a3c6b2, type: 2}
+  - {fileID: 11400000, guid: abc4617e95df74d468d6e90c67288113, type: 2}
+  - {fileID: 11400000, guid: feca8a6344e0edb4c882567f8b77d654, type: 2}
+  - {fileID: 11400000, guid: 657d8b2513060a744805a3247da4fb30, type: 2}
+  - {fileID: 11400000, guid: 2b9452341f91097419696bd6481c3aac, type: 2}
+  - {fileID: 11400000, guid: 73f167f3376d77a4a98472b98f3962a9, type: 2}
+  _startFacts:
+  - Fact: HasMoney
+    Chance: 0.6
+  _talkSatisfies: Boredom
