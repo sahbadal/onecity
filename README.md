@@ -4,6 +4,8 @@
 
 ![Unity 6.3+](https://img.shields.io/badge/Unity-6.3%2B-black?logo=unity) ![URP](https://img.shields.io/badge/pipeline-URP-blue) ![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)
 
+https://github.com/user-attachments/assets/20f0980e-e816-4074-92b1-3ccab0f31d3b
+
 No NavMesh, no waypoints to place by hand and no code needed to start. Everything that people do can be changed in one window, and your game can take over any part of it.
 
 ## What you get
