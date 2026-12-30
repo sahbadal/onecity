@@ -10,17 +10,18 @@ namespace OneCity.Npc
     {
         private const float MaxStep = 0.05f;
         private const int MaxStepsPerFrame = 4;
-        private const float LookAhead = 3.5f;
         private const float SteerDistance = 1.2f;
         private const float TurnDegreesPerSecond = 220f;
         private const float TurnSharpness = 7f;
         private const float Acceleration = 5f;
         private const float SideStepSpeed = 1.5f;
         private const float StrafeSpeed = 0.9f;
+        private const float SteadyLook = 0.8f;
         private const float PushStrength = 14f;
         private const float MaxPushSpeed = 1.2f;
-        private const float SqueezeAfter = 1.5f;
+        private const float SqueezeAfter = 0.5f;
         private const float SqueezeSpeed = 0.8f;
+        private const float StepOverEdge = 0.35f;
         private const float SqueezedSize = 0.35f;
         private const float TurnBackAfter = 8f;
         private const float ArriveDistance = 0.05f;
@@ -33,8 +34,9 @@ namespace OneCity.Npc
 
         private readonly PathGraph _graph;
         private readonly System.Random _random;
-        private readonly NeighbourGrid _grid = new NeighbourGrid(LookAhead);
-        private readonly NeighbourGrid _fixedGrid = new NeighbourGrid(LookAhead);
+        private NeighbourGrid _grid = new NeighbourGrid(LookAhead);
+        private NeighbourGrid _fixedGrid = new NeighbourGrid(LookAhead);
+        private float _bodySize = 1f;
         private readonly List<Obstacle> _obstacles = new List<Obstacle>();
         private Obstacle[] _fixedObstacles = Array.Empty<Obstacle>();
         private readonly float _side;
@@ -84,7 +86,17 @@ namespace OneCity.Npc
         public float VisitChance { get; set; }
 
         /// <summary>1 = normal. Set it before adding places and people.</summary>
-        public float BodySize { get; set; } = 1f;
+        public float BodySize
+        {
+            get => _bodySize;
+            set
+            {
+                _bodySize = value;
+                // Bigger people also walk faster, so they have to look farther.
+                _grid = new NeighbourGrid(LookAhead * value);
+                _fixedGrid = new NeighbourGrid(LookAhead * value);
+            }
+        }
 
         public ref readonly Pedestrian this[int index] => ref _people[index];
 
@@ -134,6 +146,8 @@ namespace OneCity.Npc
         {
             ref readonly Pedestrian person = ref _people[index];
             isSitting = false;
+            if (IsFacingPlayer(person))
+                return person.IsSpeaking ? "Talk" : "Listen";
             switch (person.Activity)
             {
                 case PedestrianActivity.Working: return "Work";
@@ -167,7 +181,8 @@ namespace OneCity.Npc
             if (person.Brain == null)
                 return null;
 
-            if (IsDoingWhileWalking(person) || (person.Activity == PedestrianActivity.UsingPlace && person.Brain.HasPlan))
+            // The phone goes away for a talk with the player.
+            if (!IsFacingPlayer(person) && (IsDoingWhileWalking(person) || (person.Activity == PedestrianActivity.UsingPlace && person.Brain.HasPlan)))
             {
                 IReadOnlyList<GameObject> props = person.Brain.CurrentAction.Source.Props;
                 if (props.Count > 0)
@@ -187,6 +202,11 @@ namespace OneCity.Npc
         {
             ref readonly Pedestrian person = ref _people[index];
             target = person.DangerPosition;
+            if (person.IsWithPlayer || person.WaitsFor != 0)
+            {
+                target = person.PlayerPosition;
+                return true;
+            }
             if (person.Activity == PedestrianActivity.Watching)
                 return true;
             if (person.Activity == PedestrianActivity.UsingPlace && person.Place >= 0 && _places[person.Place].Type.IsSeat)
@@ -411,6 +431,8 @@ namespace OneCity.Npc
             ref Pedestrian person = ref _people[index];
             if (person.HasLeft)
                 return;
+            if ((person.IsWithPlayer || person.WaitsFor != 0) && StandStill(ref person, dt))
+                return;
             if (person.Leader != 0 && FollowFriend(index, dt))
                 return;
             if (person.Activity != PedestrianActivity.Walking)
@@ -433,38 +455,44 @@ namespace OneCity.Npc
             float offset = Vector3.Dot(fromStart, right);
             float halfWidth = UsableHalfWidth(person.From, person.To);
 
-            Avoidance avoidance = Avoid(index, along, right, offset, halfWidth);
-
-            float wantedLateral = avoidance.HasBlocker ? offset + avoidance.SideStep
-                : person.Leader != 0 ? person.FriendLateral : LaneOffset(person, halfWidth);
-            wantedLateral = Mathf.Clamp(wantedLateral, -halfWidth, halfWidth);
-            person.Lateral = Mathf.MoveTowards(person.Lateral, wantedLateral, SideStepSpeed * dt);
+            // Where two cannot pass, one steps over the edge for a moment.
+            float room = halfWidth + StepOverEdge * BodySize * GetSqueeze(person);
+            bool decides = _time >= person.NextDecision;
+            float maxAhead = IsStraight(person.To) ? float.MaxValue : length - distance + 2f * BodySize;
+            Vector3 push = LookAround(index, along, right, offset, maxAhead, decides);
+            if (decides)
+            {
+                person.NextDecision = _time + DecideSeconds;
+                float ownLine = person.Leader != 0 ? person.FriendLateral : LaneOffset(person, halfWidth);
+                ChooseLine(ref person, offset, room, Mathf.Clamp(ownLine, -halfWidth, halfWidth));
+            }
+            float line = Mathf.Clamp(person.Line, -room, room);
+            person.Lateral = Mathf.MoveTowards(person.Lateral, line, SideStepSpeed * BodySize * dt);
 
             // Always aims ahead, also past the end of the path. Aiming only sideways could pin someone against a lamp post.
-            Vector3 steerPoint = a + along * (distance + SteerDistance) + right * person.Lateral;
+            Vector3 steerPoint = a + along * (distance + SteerDistance * BodySize) + right * person.Lateral;
             Vector3 direction = Flat(steerPoint - person.Position).normalized;
-            float speedLimit = avoidance.SpeedLimit;
-            speedLimit = Mathf.Max(speedLimit, SqueezeSpeed * GetSqueeze(person));
+            float speedLimit = Mathf.Max(person.SafeSpeed, SqueezeSpeed * BodySize * GetSqueeze(person));
 
             // Slow down for sharp corners instead of turning on the spot.
             float facing = Vector3.Dot(person.Forward, direction);
             Vector3 wanted = direction * Mathf.Min(GetPace(person) * Mathf.Clamp(facing, 0.3f, 1f), speedLimit);
 
             // Lets people step aside even while standing still.
-            if (avoidance.HasBlocker)
+            if (speedLimit < GetPace(person))
             {
-                float sideStep = Mathf.Clamp((person.Lateral - offset) * 2f, -StrafeSpeed, StrafeSpeed);
+                float sideStep = Mathf.Clamp((person.Lateral - offset) * 2f, -StrafeSpeed * BodySize, StrafeSpeed * BodySize);
                 float sideways = Vector3.Dot(wanted, right);
                 if (Mathf.Abs(sideStep) > Mathf.Abs(sideways))
                     wanted += right * (sideStep - sideways);
             }
 
-            Vector3 push = Vector3.ClampMagnitude(avoidance.Push * PushStrength, MaxPushSpeed);
+            push = Vector3.ClampMagnitude(push * PushStrength, MaxPushSpeed * BodySize);
             float pushSideways = Vector3.Dot(push, right);
-            if (Mathf.Abs(offset) > halfWidth && pushSideways * offset > 0f)
+            if (Mathf.Abs(offset) > room && pushSideways * offset > 0f)
                 push -= right * pushSideways;
 
-            Vector3 position = person.Position + Accelerate(ref person, wanted + push, dt);
+            Vector3 position = person.Position + Accelerate(ref person, wanted + push, dt, direction * (SteadyLook * BodySize));
             float newDistance = Vector3.Dot(Flat(position - a), along);
             position.y = Mathf.Lerp(a.y, b.y, newDistance / length);
             person.Position = position;
@@ -479,111 +507,8 @@ namespace OneCity.Npc
                 ReachNode(ref person);
         }
 
-        private Avoidance Avoid(int index, Vector3 along, Vector3 right, float offset, float halfWidth)
-        {
-            var result = new Avoidance { SpeedLimit = float.MaxValue, NearestAhead = LookAhead };
-            ref readonly Pedestrian self = ref _people[index];
-            float pace = GetPace(self);
-            // Shoulder to shoulder in a jam. Without this, a crowded corner could lock up for good.
-            float squeezedRadius = _radius * Mathf.Lerp(1f, SqueezedSize, GetSqueeze(self));
-            // Two flower pots with a small gap in the only way through: brushing past them is better than standing there.
-            float fixedSize = Mathf.Lerp(1f, SqueezedSize, GetSqueeze(self));
-
-            int cellX = _grid.ToCell(self.Position.x);
-            int cellZ = _grid.ToCell(self.Position.z);
-            for (int x = cellX - 1; x <= cellX + 1; x++)
-            {
-                for (int z = cellZ - 1; z <= cellZ + 1; z++)
-                {
-                    for (int other = _grid.First(x, z); other >= 0; other = _grid.Next(other))
-                    {
-                        if (other == index || !_grid.IsInCell(other, x, z))
-                            continue;
-                        ref readonly Pedestrian person = ref _people[other];
-                        if (AreFriends(self, person))
-                            continue;
-                        AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
-                            person.Position, person.Velocity, squeezedRadius, squeezedRadius, 0.5f, pace);
-                    }
-
-                    for (int other = _fixedGrid.First(x, z); other >= 0; other = _fixedGrid.Next(other))
-                    {
-                        if (!_fixedGrid.IsInCell(other, x, z))
-                            continue;
-                        ref readonly Obstacle obstacle = ref _fixedObstacles[other];
-                        AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
-                            obstacle.Position, Vector3.zero, squeezedRadius, obstacle.Radius * fixedSize, 1f, pace);
-                    }
-                }
-            }
-
-            foreach (Obstacle obstacle in _obstacles)
-            {
-                AvoidOne(ref result, self.Position, along, right, offset, halfWidth,
-                    obstacle.Position, Vector3.zero, _radius, obstacle.Radius, 1f, pace);
-            }
-
-            return result;
-        }
-
-        private void AvoidOne(ref Avoidance result, Vector3 position, Vector3 along, Vector3 right, float offset,
-            float halfWidth, Vector3 otherPosition, Vector3 otherVelocity, float ownRadius, float otherRadius, float pushShare,
-            float ownSpeed)
-        {
-            Vector3 toOther = otherPosition - position;
-            if (Mathf.Abs(toOther.y) > 2f)
-                return;
-            toOther.y = 0f;
-
-            float sqrDistance = toOther.sqrMagnitude;
-            float reach = LookAhead + otherRadius;
-            if (sqrDistance > reach * reach)
-                return;
-
-            float touch = ownRadius + otherRadius;
-            if (sqrDistance < touch * touch)
-            {
-                float distance = Mathf.Sqrt(sqrDistance);
-                Vector3 away = distance > 0.001f ? toOther / -distance : right * _side;
-                result.Push += away * ((touch - distance) * pushShare);
-            }
-
-            float ahead = Vector3.Dot(toOther, along);
-            float sideways = Vector3.Dot(toOther, right);
-            float clearance = touch + 0.2f;
-            if (ahead <= 0f || Mathf.Abs(sideways) >= clearance)
-                return;
-
-            float otherSpeed = Vector3.Dot(otherVelocity, along);
-            if (otherSpeed >= ownSpeed && ahead > touch)
-                return;
-
-            if (Mathf.Abs(sideways) < touch)
-                result.SpeedLimit = Mathf.Min(result.SpeedLimit, Mathf.Max(0f, otherSpeed) + Mathf.Max(0f, ahead - touch) * 1.5f);
-
-            if (ahead >= result.NearestAhead)
-                return;
-
-            result.NearestAhead = ahead;
-            result.HasBlocker = true;
-
-            // Head-on: both step to their walking side. Otherwise go around the freer side.
-            float stepDirection = Mathf.Abs(sideways) > 0.1f ? -Mathf.Sign(sideways) : otherSpeed < 0f ? _side : -_side;
-            float needed = clearance - stepDirection * -sideways;
-            if (Mathf.Abs(offset + stepDirection * needed) > halfWidth)
-            {
-                float otherWay = clearance + stepDirection * -sideways;
-                if (Mathf.Abs(offset - stepDirection * otherWay) <= halfWidth)
-                {
-                    stepDirection = -stepDirection;
-                    needed = otherWay;
-                }
-            }
-            result.SideStep = stepDirection * needed;
-        }
-
         // From 0 to 1 while someone cannot get on.
-        private static float GetSqueeze(in Pedestrian person) => Mathf.Clamp01((person.BlockedTime - SqueezeAfter) * 0.7f);
+        private static float GetSqueeze(in Pedestrian person) => Mathf.Clamp01((person.BlockedTime - SqueezeAfter) * 1.2f);
 
         private void ReachNode(ref Pedestrian person)
         {
@@ -761,7 +686,11 @@ namespace OneCity.Npc
         private void Visit(int index, float dt)
         {
             ref Pedestrian person = ref _people[index];
-            person.Timer += dt;
+            // Nobody gets up in the middle of a sentence.
+            bool waits = person.IsWithPlayer && (person.Activity == PedestrianActivity.UsingPlace || person.Activity == PedestrianActivity.Reacting
+                || person.Activity == PedestrianActivity.Watching);
+            if (!waits)
+                person.Timer += dt;
 
             switch (person.Activity)
             {
@@ -810,7 +739,10 @@ namespace OneCity.Npc
 
                 case PedestrianActivity.UsingPlace:
                     person.Velocity = Vector3.zero;
-                    person.Forward = Turn(person.Forward, person.Facing, TurnDegreesPerSecond * dt);
+                    if (IsFacingPlayer(person))
+                        FacePlayer(ref person, dt);
+                    else
+                        person.Forward = Turn(person.Forward, person.Facing, TurnDegreesPerSecond * dt);
                     if (person.Timer >= 0f)
                         FinishVisit(ref person);
                     break;
@@ -838,10 +770,10 @@ namespace OneCity.Npc
             }
 
             Vector3 direction = toTarget / distance;
-            Vector3 wanted = direction * Mathf.Min(GetPace(person), 0.15f + distance * 1.5f);
+            Vector3 wanted = direction * Mathf.Min(GetPace(person), 0.15f * BodySize + distance * 1.5f);
             // Close to the target, or after a while, people squeeze past instead of being pushed around for ever.
-            if (distance > 0.6f && person.Timer < GiveWaySeconds)
-                wanted += Vector3.ClampMagnitude(FindPush(index) * PushStrength, MaxPushSpeed * 0.5f);
+            if (distance > 0.6f * BodySize && person.Timer < GiveWaySeconds)
+                wanted += Vector3.ClampMagnitude(FindPush(index) * PushStrength, MaxPushSpeed * BodySize * 0.5f);
 
             Vector3 position = person.Position + Accelerate(ref person, wanted, dt);
             if (distance < 0.3f)
@@ -941,6 +873,8 @@ namespace OneCity.Npc
             Vector3 along = Flat(_graph.GetPosition(person.To) - a).normalized;
             float halfWidth = UsableHalfWidth(person.From, person.To);
             person.Lateral = Mathf.Clamp(Vector3.Dot(Flat(person.Position - a), Right(along)), -halfWidth, halfWidth);
+            person.Line = person.Lateral;
+            person.NextDecision = 0d;
         }
 
         private void PlanFrom(ref Pedestrian person, int node)
@@ -1130,13 +1064,15 @@ namespace OneCity.Npc
         private static Vector3 Right(Vector3 forward) => new Vector3(forward.z, 0f, -forward.x);
 
         // Speed and facing always change gradually, whatever the reason, so nobody jerks. Returns the movement for this step.
-        private static Vector3 Accelerate(ref Pedestrian person, Vector3 wanted, float dt)
+        /// <param name="look">Keeps the eyes on the way while the feet step aside. The longer, the steadier.</param>
+        private Vector3 Accelerate(ref Pedestrian person, Vector3 wanted, float dt, Vector3 look = default)
         {
-            person.Velocity = Vector3.MoveTowards(person.Velocity, wanted, Acceleration * dt);
-            if (person.Speed > 0.25f)
+            person.Velocity = Vector3.MoveTowards(person.Velocity, wanted, Acceleration * BodySize * dt);
+            Vector3 facing = person.Velocity + look;
+            if (facing.sqrMagnitude > 0.0625f)
             {
-                float angle = Vector3.Angle(person.Forward, person.Velocity);
-                person.Forward = Turn(person.Forward, person.Velocity, Mathf.Min(angle * TurnSharpness, TurnDegreesPerSecond) * dt);
+                float angle = Vector3.Angle(person.Forward, facing);
+                person.Forward = Turn(person.Forward, facing, Mathf.Min(angle * TurnSharpness, TurnDegreesPerSecond) * dt);
             }
             return person.Velocity * dt;
         }
@@ -1147,15 +1083,6 @@ namespace OneCity.Npc
             float target = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
             float angle = Mathf.MoveTowardsAngle(current, target, maxDegrees) * Mathf.Deg2Rad;
             return new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
-        }
-
-        private struct Avoidance
-        {
-            public bool HasBlocker;
-            public float NearestAhead;
-            public float SideStep;
-            public float SpeedLimit;
-            public Vector3 Push;
         }
 
         private readonly struct Obstacle

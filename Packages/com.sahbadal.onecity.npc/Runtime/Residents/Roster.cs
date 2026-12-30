@@ -21,6 +21,10 @@ namespace OneCity.Npc
         private readonly int _characterCount;
         private readonly IReadOnlyList<GameObject> _characters;
         private readonly System.Random _random;
+        private readonly List<string> _menNames = new List<string>();
+        private readonly string[] _womenWords;
+        private readonly List<int> _suiting = new List<int>();
+        private readonly List<int> _common = new List<int>();
 
         public Roster(PathGraph graph, IReadOnlyList<Place> places, IReadOnlyList<int> placeNodes, PedestrianSettings settings,
             IReadOnlyList<MindModel> minds, int characterCount, System.Random random, IReadOnlyList<GameObject> characters = null)
@@ -31,6 +35,13 @@ namespace OneCity.Npc
             _characterCount = characterCount;
             _characters = characters;
             _random = random;
+            _womenWords = settings.WomenCharacters.Split(',');
+            var womenNames = new HashSet<string>(settings.WomenNames);
+            foreach (string name in settings.Names)
+            {
+                if (!womenNames.Contains(name))
+                    _menNames.Add(name);
+            }
 
             for (int i = 0; i < places.Count; i++)
             {
@@ -96,11 +107,14 @@ namespace OneCity.Npc
             float variation = _settings.HourVariation;
             MindModel mind = PickMind(isWorker);
             NpcMind kind = mind?.Source;
+            int character = PickCharacter(kind);
+            bool isWoman = IsWoman(character);
             return new Resident
             {
-                Name = PickName(),
+                Name = PickName(isWoman ? _settings.WomenNames : _menNames),
+                IsWoman = isWoman,
                 Look = _random.Next(1, 1000000),
-                Character = PickCharacter(kind),
+                Character = character,
                 Home = home,
                 WakeHour = DayTime.Wrap(_settings.WakeHour + (kind != null ? kind.WakeShift : 0f) + Between(-variation, variation)),
                 BedHour = DayTime.Wrap(_settings.BedHour + (kind != null ? kind.BedShift : 0f) + Between(-variation, variation)),
@@ -146,11 +160,70 @@ namespace OneCity.Npc
                         return i;
                 }
             }
-            return _random.Next(_characterCount);
+            return kind == null || _characters == null || _characters.Count == 0 ? _random.Next(_characterCount) : PickByName(kind);
         }
 
-        private string PickName() =>
-            _settings.Names.Count > 0 ? _settings.Names[_random.Next(_settings.Names.Count)] : $"Person {_everyone.Count + 1}";
+        // "Female_Office" suits office workers and "Male_Senior" only seniors. Other names suit everybody.
+        private int PickByName(NpcMind kind)
+        {
+            const float ownLook = 0.6f;
+            const float slowPace = 0.8f;
+            _suiting.Clear();
+            _common.Clear();
+            for (int i = 0; i < _characterCount; i++)
+            {
+                if (IsFor(_characters[i].name, kind.name))
+                    _suiting.Add(i);
+                else if (!IsForAnyKind(_characters[i].name))
+                    _common.Add(i);
+            }
+            // Slow people are old, so they never borrow a young body.
+            bool ownOnly = _common.Count == 0 || kind.Pace < slowPace;
+            List<int> choices = _suiting.Count > 0 && (ownOnly || _random.NextDouble() < ownLook) ? _suiting : _common;
+            return choices.Count > 0 ? choices[_random.Next(choices.Count)] : _random.Next(_characterCount);
+        }
+
+        private bool IsForAnyKind(string character)
+        {
+            foreach (MindModel mind in _minds)
+            {
+                if (IsFor(character, mind.Source.name))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsFor(string character, string kind)
+        {
+            const int shortestWord = 4;
+            foreach (string part in character.Split('_', ' ', '-', '.'))
+            {
+                string word = part.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+                if (word.Length >= shortestWord && kind.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
+        // By the name of the character file. Capsules can be anyone.
+        private bool IsWoman(int character)
+        {
+            if (_characters == null || _characters.Count == 0)
+                return _random.Next(2) == 0;
+            foreach (string word in _womenWords)
+            {
+                if (word.Trim().Length > 0 && _characters[character].name.IndexOf(word.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
+        private string PickName(IReadOnlyList<string> names)
+        {
+            if (names.Count == 0)
+                names = _settings.Names;
+            return names.Count > 0 ? names[_random.Next(names.Count)] : $"Person {_everyone.Count + 1}";
+        }
 
         // Workers live fairly near their work: the closest of a few random homes.
         private int PickHome(int? workNode)

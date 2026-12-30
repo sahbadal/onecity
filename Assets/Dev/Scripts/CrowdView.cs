@@ -15,7 +15,8 @@ namespace OneCity.Dev
         private DevPlayer _player;
         private CityEvent[] _events;
         private string _eventKeys = "";
-        private bool _hasLabels = true;
+        private bool _hasLabels;
+        private PlayerTalk _talk;
         private float _frameTime = 1f / 60f;
 
         private void Start()
@@ -23,6 +24,7 @@ namespace OneCity.Dev
             _pedestrians = FindFirstObjectByType<PedestrianSystem>();
             _alarm = FindFirstObjectByType<CrowdAlarm>();
             _player = FindFirstObjectByType<DevPlayer>();
+            _talk = FindFirstObjectByType<PlayerTalk>();
             _events = FindObjectsByType<CityEvent>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             Array.Sort(_events, (a, b) => string.CompareOrdinal(a.name, b.name));
             for (int i = 0; i < _events.Length; i++)
@@ -38,6 +40,9 @@ namespace OneCity.Dev
 
             if (keys.lKey.wasPressedThisFrame)
                 _hasLabels = !_hasLabels;
+            // During a talk the numbers are questions.
+            if (_talk != null && _talk.IsTalking)
+                return;
             if (keys.digit1Key.wasPressedThisFrame)
                 _pedestrians.Platform = CrowdPlatform.Desktop;
             if (keys.digit2Key.wasPressedThisFrame)
@@ -122,9 +127,9 @@ namespace OneCity.Dev
             for (int i = 0; i < _pedestrians.Count; i++)
             {
                 Pedestrian person = _pedestrians.GetPerson(i, out PedestrianBody body);
-                if (body == null || person.IsInside)
+                if (body == null || person.IsInside || person.IsWithPlayer)
                     continue;
-                Vector3 point = view.WorldToScreenPoint(person.Position + Vector3.up * 2f);
+                Vector3 point = view.WorldToScreenPoint(person.Position + Vector3.up * (2f * _pedestrians.PeopleSize));
                 if (point.z <= 0f || point.z > LabelDistance)
                     continue;
                 GUI.Box(new Rect(point.x - 85f, Screen.height - point.y - 40f, 170f, 38f), $"{person.Resident.Name}\n{person.Describe()}");

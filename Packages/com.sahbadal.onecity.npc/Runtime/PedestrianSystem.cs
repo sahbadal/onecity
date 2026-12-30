@@ -6,7 +6,7 @@ namespace OneCity.Npc
 {
     [AddComponentMenu("OneCity/Pedestrian System")]
     [DisallowMultipleComponent]
-    public sealed class PedestrianSystem : MonoBehaviour
+    public sealed partial class PedestrianSystem : MonoBehaviour
     {
         private const float CloseToViewer = 6f;
         private const int SpawnAttempts = 8;
@@ -166,8 +166,10 @@ namespace OneCity.Npc
 
             _simulation.Hurry = _hurry;
             _simulation.Talkativeness = _settings.Talkativeness / (_hurry * _hurry);
+            UpdateTalks();
             _simulation.Step(Time.deltaTime);
             UpdateDetail();
+            MakeRemarks();
 
             for (int i = 0; i < _bodies.Count; i++)
             {
@@ -175,7 +177,10 @@ namespace OneCity.Npc
                     continue;
                 string animation = _simulation.GetAnimation(i, out bool isSitting);
                 if (_bodies[i].HasNewReaction(_simulation[i], false))
+                {
                     _voices.Play(_simulation[i].LastResponse, _simulation[i].Position, ViewerPosition);
+                    CryOut(i);
+                }
                 bool isGreeting = UpdateAttention(i, obstacles);
                 GameObject prop = _simulation.GetProp(i, out bool usesProp);
                 _bodies[i].Show(_simulation[i], animation, isSitting, isGreeting, prop, usesProp);
@@ -274,6 +279,7 @@ namespace OneCity.Npc
         {
             if (_bodies[index] == null)
                 return;
+            HideBubble(_bodies[index]);
             _pool.Release(_bodies[index]);
             _bodies[index] = null;
         }
@@ -406,11 +412,12 @@ namespace OneCity.Npc
             ref readonly Pedestrian person = ref _simulation[index];
             if (_simulation.TryGetLookTarget(index, out Vector3 target))
             {
-                body.LookAt(true, target + Vector3.up * 1.5f);
-                return false;
+                body.LookAt(true, target + Vector3.up * (1.5f * PeopleSize));
+                NpcTalk talk = FindTalk(index);
+                return talk != null && talk.IsGreeting && person.Speed < 0.1f;
             }
 
-            CrowdObstacle nearest = FindNearest(person.Position, obstacles);
+            CrowdObstacle nearest = FindNearest(person.Position, obstacles, PeopleSize);
             if (nearest == null || person.IsInside)
             {
                 body.LookAt(false, default);
@@ -419,17 +426,20 @@ namespace OneCity.Npc
 
             float time = Time.time;
             Vector3 player = nearest.transform.position;
-            if (body.Attention.Update(person, player, time, Time.deltaTime))
+            if (body.Attention.Update(person, player, time, Time.deltaTime, PeopleSize))
+            {
                 PlayerGreeted?.Invoke(body, person.Resident);
+                Speak(person.Id, FindLine(index, SpeechLines.Greeting, null));
+            }
             body.LookAt(body.Attention.IsLooking(time), player);
             return body.Attention.IsGreeting(time);
         }
 
-        private static CrowdObstacle FindNearest(Vector3 position, IReadOnlyList<CrowdObstacle> obstacles)
+        private static CrowdObstacle FindNearest(Vector3 position, IReadOnlyList<CrowdObstacle> obstacles, float size)
         {
             const float noticeDistance = 6f;
             CrowdObstacle nearest = null;
-            float best = noticeDistance * noticeDistance;
+            float best = noticeDistance * noticeDistance * size * size;
             for (int i = 0; i < obstacles.Count; i++)
             {
                 float distance = (obstacles[i].transform.position - position).sqrMagnitude;
@@ -491,7 +501,7 @@ namespace OneCity.Npc
             for (int i = Count - 1; i >= 0; i--)
             {
                 ref readonly Pedestrian person = ref _simulation[i];
-                if (person.HasLeft || (person.IsLeaving && IsHidden(person.Position)))
+                if (person.HasLeft || (person.IsLeaving && !person.IsWithPlayer && person.WaitsFor == 0 && IsHidden(person.Position)))
                     Remove(i);
             }
         }

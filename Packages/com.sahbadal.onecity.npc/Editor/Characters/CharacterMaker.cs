@@ -28,6 +28,30 @@ namespace OneCity.Npc.Editor
             }
         }
 
+        /// <summary>Makes a prefab for the player with the same animations. It gets no brain: your game moves it.</summary>
+        /// <param name="modelPath">A model in T-pose, for example 'Assets/Player/Player.fbx'. The prefab is put next to it.</param>
+        /// <param name="controller">For example the one that Make has created. Set its float 'Speed' in metres per second.</param>
+        public static GameObject MakePlayer(string modelPath, RuntimeAnimatorController controller)
+        {
+            string folder = Path.GetDirectoryName(modelPath).Replace('\\', '/');
+            string characterName = Path.GetFileNameWithoutExtension(modelPath);
+            try
+            {
+                EditorUtility.DisplayProgressBar("OneCity Characters", $"Player: {characterName}", 0.3f);
+                Directory.CreateDirectory(GetTextureFolder(folder, characterName));
+                string materialFolder = $"{folder}/Materials/{characterName}";
+                Directory.CreateDirectory(materialFolder);
+                AssetDatabase.Refresh();
+                CharacterImporter.ImportCharacter(modelPath, GetTextureFolder(folder, characterName));
+                var materials = new CharacterMaterials(modelPath, materialFolder, GetTextureFolder(folder, characterName));
+                return CreatePrefab(modelPath, $"{folder}/{characterName}.prefab", controller, materials, false);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+        }
+
         private static string MakeAll(string folder, PedestrianSettings settings, RuntimeAnimatorController ownController)
         {
             var characters = new List<string>();
@@ -68,7 +92,7 @@ namespace OneCity.Npc.Editor
                 plainMaterials += materials.PlainCount;
             }
 
-            Assign(settings, prefabs);
+            Assign(settings, prefabs, $"{folder}/Prefabs/");
             ReadAgain(ownController == null ? controller : null, prefabs);
             string summary = ownController != null
                 ? $"Made {prefabs.Count} characters with your controller '{ownController.name}'."
@@ -175,7 +199,8 @@ namespace OneCity.Npc.Editor
             }
         }
 
-        private static GameObject CreatePrefab(string modelPath, string prefabPath, RuntimeAnimatorController controller, CharacterMaterials materials)
+        private static GameObject CreatePrefab(string modelPath, string prefabPath, RuntimeAnimatorController controller, CharacterMaterials materials,
+            bool isPedestrian = true)
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
@@ -185,7 +210,8 @@ namespace OneCity.Npc.Editor
                 animator.runtimeAnimatorController = controller;
                 animator.applyRootMotion = false;
                 animator.cullingMode = AnimatorCullingMode.CullCompletely;
-                instance.AddComponent<PedestrianBody>();
+                if (isPedestrian)
+                    instance.AddComponent<PedestrianBody>();
 
                 foreach (SkinnedMeshRenderer renderer in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
                 {
@@ -203,8 +229,15 @@ namespace OneCity.Npc.Editor
             }
         }
 
-        private static void Assign(PedestrianSettings settings, List<GameObject> prefabs)
+        private static void Assign(PedestrianSettings settings, List<GameObject> prefabs, string prefabFolder)
         {
+            prefabs = new List<GameObject>(prefabs);
+            // Prefabs from elsewhere were added by hand and stay.
+            foreach (GameObject old in settings.Characters)
+            {
+                if (old != null && !prefabs.Contains(old) && !AssetDatabase.GetAssetPath(old).StartsWith(prefabFolder, StringComparison.OrdinalIgnoreCase))
+                    prefabs.Add(old);
+            }
             var data = new SerializedObject(settings);
             SerializedProperty list = data.FindProperty("_characters");
             list.arraySize = prefabs.Count;

@@ -44,6 +44,18 @@ namespace OneCity.Npc
             return groupA == groupB;
         }
 
+        /// <summary>Someone who walks with this person, or null.</summary>
+        internal Resident FindFriend(int index)
+        {
+            ref readonly Pedestrian person = ref _people[index];
+            for (int i = 0; i < Count && (person.Leader != 0 || person.Friends > 0); i++)
+            {
+                if (_people[i].Id == person.Leader || _people[i].Leader == person.Id)
+                    return _people[i].Resident;
+            }
+            return null;
+        }
+
         private bool TryFindLeader(ref Pedestrian person, out int index)
         {
             index = person.LeaderIndex;
@@ -156,6 +168,11 @@ namespace OneCity.Npc
             {
                 lateral = leader.Lateral;
                 behind = (person.FriendSide > 0f ? 1f : 2f) * BodySize;
+            }
+            // Making room for others brings them close together, so one lets the other go first.
+            else if (Mathf.Abs(person.Lateral - leader.Lateral) < spacing * 0.6f)
+            {
+                behind = BodySize;
             }
 
             float gap = Vector3.Dot(Flat(leader.Position - person.Position), along) - behind;

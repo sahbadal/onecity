@@ -48,9 +48,24 @@ namespace OneCity.Npc
         [SerializeField, Range(0f, 6f)] private float _hourVariation = 1.5f;
         [SerializeField] private List<string> _names = new List<string>
         {
-            "Aarav", "Aditi", "Anil", "Arjun", "Deepa", "Farhan", "Ishaan", "Kavita", "Kiran", "Lakshmi", "Meera", "Mohan",
-            "Neha", "Nikhil", "Pooja", "Priya", "Rahul", "Ramesh", "Riya", "Salma", "Sanjay", "Sunita", "Vikram", "Zoya"
+            "Aarav", "Amit", "Anil", "Arjun", "Farhan", "Gaurav", "Harsh", "Imran", "Ishaan", "Karan", "Kiran", "Manoj",
+            "Mohan", "Nikhil", "Rahul", "Ramesh", "Rohan", "Sanjay", "Suresh", "Varun", "Vikram", "Vivek", "Yash", "Yusuf"
         };
+
+        [Tooltip("Women get one of these. Men get one of the other names.")]
+        [SerializeField] private List<string> _womenNames = new List<string>
+        {
+            "Aditi", "Anjali", "Deepa", "Farah", "Geeta", "Isha", "Kavita", "Kavya", "Lakshmi", "Manisha", "Meera", "Neha",
+            "Nisha", "Pooja", "Priya", "Rekha", "Riya", "Salma", "Shreya", "Simran", "Sneha", "Sunita", "Tanvi", "Zoya"
+        };
+        [Tooltip("Words in the name of a character that mean it is a woman, separated by commas. All others are men.")]
+        [SerializeField] private string _womenCharacters = "female, woman, women, girl, lady";
+
+        [Header("Speech")]
+        [Tooltip("What people say to the player and in passing. Empty = they are silent.")]
+        [SerializeField] private SpeechLines _speech;
+        [Tooltip("Shows the words above their heads. Off: use the event PedestrianSystem.Said to show or play them yourself.")]
+        [SerializeField] private bool _showsSpeech = true;
 
         [Header("Talking")]
         [Tooltip("How readily people stop for a chat when they meet. 0 = never.")]
@@ -102,6 +117,10 @@ namespace OneCity.Npc
         public float BedHour => _bedHour;
         public float HourVariation => _hourVariation;
         public IReadOnlyList<string> Names => _names;
+        public IReadOnlyList<string> WomenNames => _womenNames;
+        public string WomenCharacters => _womenCharacters;
+        public SpeechLines Speech => _speech;
+        public bool ShowsSpeech => _showsSpeech;
         public List<NpcMind> Minds => _minds;
         public float VisitChance => _visitChance;
         public List<PlaceType> PlaceTypes => _placeTypes;

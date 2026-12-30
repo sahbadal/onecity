@@ -76,6 +76,7 @@ namespace OneCity.Npc
         private void React(ref Pedestrian person)
         {
             person.ReactAt = 0d;
+            LeavePlayer(ref person);
             LetGoOfEvent(ref person);
             LeaveFriends(ref person);
             StopTalking(ref person);

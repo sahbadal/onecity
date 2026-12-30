@@ -27,6 +27,7 @@ namespace OneCity.Npc.Editor
         public bool AddPlaces = true;
         public bool AddEvents = true;
         public bool MarkPlayer = true;
+        public bool AddSpeech = true;
     }
 
     /// <summary>Everything the Setup window does, also for use from your own editor scripts. Whatever the scene already has is kept.</summary>
@@ -78,6 +79,8 @@ namespace OneCity.Npc.Editor
                     report.Add(AddStarterEvents(folder));
                 if (options.MarkPlayer)
                     report.Add(MarkPlayer());
+                if (options.AddSpeech)
+                    report.Add(AddSpeech(folder));
                 return report;
             }
             finally
@@ -222,7 +225,7 @@ namespace OneCity.Npc.Editor
 
         internal static int SuggestCrowd(CrowdLevel level, float metresOfPath)
         {
-            float metresPerPerson = level == CrowdLevel.Quiet ? 25f : level == CrowdLevel.Normal ? 12f : level == CrowdLevel.Busy ? 6f : 3f;
+            float metresPerPerson = level == CrowdLevel.Quiet ? 80f : level == CrowdLevel.Normal ? 40f : level == CrowdLevel.Busy ? 20f : 8f;
             return Mathf.Clamp(Mathf.RoundToInt(metresOfPath / metresPerPerson / 5f) * 5, MinCrowd, MaxCrowd);
         }
 
@@ -321,6 +324,38 @@ namespace OneCity.Npc.Editor
             return $"Player: people walk around '{player.name}', look at it and greet it.";
         }
 
+        /// <summary>Gives people something to say, and lets the player talk with them.</summary>
+        public static string AddSpeech(string folder)
+        {
+            PedestrianSettings settings = GetSettings(Pedestrians);
+            if (settings == null)
+                return "Speech: set up the city first.";
+            var data = new SerializedObject(settings);
+            SerializedProperty speech = data.FindProperty("_speech");
+            bool isNew = speech.objectReferenceValue == null;
+            if (isNew)
+            {
+                speech.objectReferenceValue = StarterSpeech.LoadOrCreate(folder);
+                data.ApplyModifiedProperties();
+            }
+
+            CrowdObstacle player = FindMarkedPlayer();
+            if (player != null && player.GetComponent<PlayerTalk>() == null)
+                Undo.AddComponent<PlayerTalk>(player.gameObject);
+            string text = isNew ? "Speech: people have something to say." : "Speech: kept the lines that are there.";
+            return player != null ? $"{text} '{player.name}' can talk with them." : $"{text} Add a Player Talk to your player, so that it can talk with them.";
+        }
+
+        private static CrowdObstacle FindMarkedPlayer()
+        {
+            foreach (CrowdObstacle obstacle in Object.FindObjectsByType<CrowdObstacle>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (obstacle.AttractsAttention)
+                    return obstacle;
+            }
+            return null;
+        }
+
         // In VR the camera moves with the head, so it is where the player really is.
         private static GameObject FindPlayer()
         {
@@ -363,7 +398,11 @@ namespace OneCity.Npc.Editor
                 removed++;
             }
             foreach (CrowdObstacle obstacle in Object.FindObjectsByType<CrowdObstacle>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (obstacle.TryGetComponent(out PlayerTalk talk))
+                    Undo.DestroyObjectImmediate(talk);
                 Undo.DestroyObjectImmediate(obstacle);
+            }
             foreach (string parentName in new[] { EventsName, PlaceFinder.ParentName })
             {
                 GameObject parent = GameObject.Find(parentName);

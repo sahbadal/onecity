@@ -44,11 +44,16 @@ namespace OneCity.Npc
 
         public bool IsFleeing { get; internal set; }
 
+        /// <summary>Talking with the player.</summary>
+        public bool IsWithPlayer { get; internal set; }
+
         /// <summary>What this person is doing, in words.</summary>
         public string Describe()
         {
             if (IsFleeing)
                 return "Running away!";
+            if (IsWithPlayer)
+                return "Talking to you";
             if (IsLeaving)
                 return "Going home";
             if (Event != null && EventGoal == CrowdBehaviour.TakeShelter)
@@ -81,6 +86,9 @@ namespace OneCity.Npc
         /// <summary>What this person does about the event, or null.</summary>
         public CrowdEvent.Response Response { get; internal set; }
 
+        internal bool IsSpeaking;
+        internal Vector3 PlayerPosition;
+        internal int WaitsFor;
         internal RunningEvent Event;
         internal RunningEvent PendingEvent;
         internal RunningEvent GuestOf;
@@ -123,6 +131,9 @@ namespace OneCity.Npc
         internal float PreferredSpeed;
         internal float Lane;
         internal float Lateral;
+        internal float Line;
+        internal float SafeSpeed;
+        internal double NextDecision;
         internal float BlockedTime;
     }
 }

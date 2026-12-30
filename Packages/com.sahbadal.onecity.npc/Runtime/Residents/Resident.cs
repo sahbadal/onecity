@@ -7,6 +7,7 @@ namespace OneCity.Npc
     public sealed class Resident
     {
         public string Name { get; internal set; } = "";
+        public bool IsWoman { get; internal set; }
 
         /// <summary>Always the same number for one person, for example to choose clothes.</summary>
         public int Look { get; internal set; }

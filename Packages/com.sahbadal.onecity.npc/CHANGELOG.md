@@ -34,3 +34,12 @@
 - People size, for cities that are built larger than life.
 - Events can bring extra people, make an area more or less popular, and follow the city clock every day.
 - Your own Animator Controller or finished prefabs can be used for characters.
+- Talk with people: they stop, turn to the player and answer questions about themselves, from what they really do, need and see. Player Talk works with keys, buttons and VR controllers.
+- Speech Lines hold everything that people say, in any language, with different words for men and women. People also say something in passing and when something happens.
+- `INpcVoice` lets an AI answer for the people. It receives a description of the person and the moment.
+- Women and men have fitting names, and characters named after a kind of person, such as `Male_Senior`, are used for that kind.
+
+### Changed
+
+- People see everybody ahead of them, guess where they will be and drift early to the freest line, so they rarely stop for groups and lamp posts.
+- Cities start with fewer people. The four crowd levels are closer to a real street.

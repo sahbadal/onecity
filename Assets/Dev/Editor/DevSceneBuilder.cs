@@ -195,6 +195,19 @@ namespace OneCity.Dev.Editor
             EditorSceneManager.SaveScene(scene, scene.path);
         }
 
+        [MenuItem("Tools/OneCity Dev/Build Scene 13 - Talk")]
+        private static void BuildTalkScene()
+        {
+            string folder = $"{SettingsFolder}/Talk";
+            BuildFullScene("13_Talk", folder);
+            Scene scene = SceneManager.GetActiveScene();
+            if (scene.name != "13_Talk")
+                return;
+            Debug.Log($"[OneCity] {CitySetup.AddSpeech(folder)}");
+            GameObject.Find("Hud").AddComponent<TalkMenu>();
+            EditorSceneManager.SaveScene(scene, scene.path);
+        }
+
         // Every sound in this folder is used as a scream.
         private static void AddSounds(CrowdEvent crowdEvent)
         {

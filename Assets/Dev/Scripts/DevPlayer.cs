@@ -1,24 +1,30 @@
+using OneCity.Npc;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace OneCity.Dev
 {
-    // A simple player to try the crowd with. Games bring their own.
+    // A simple player to try the crowd with. Games bring their own. Make it larger for a city that is larger than life.
     [RequireComponent(typeof(CharacterController))]
     public sealed class DevPlayer : MonoBehaviour
     {
         private const float EyeHeight = 1.65f;
         private const float Gravity = -20f;
+        private const float TurnSpeed = 10f;
+        private const float SpeedSmoothing = 0.1f;
 
-        [SerializeField] private float _walkSpeed = 2.5f;
-        [SerializeField] private float _runSpeed = 7f;
+        [SerializeField] private float _walkSpeed = 1.6f;
+        [SerializeField] private float _runSpeed = 4.2f;
         [SerializeField] private float _mouseSpeed = 0.12f;
-        [SerializeField] private float _cameraDistance = 4f;
+        [SerializeField] private float _cameraDistance = 3.6f;
 
         private CharacterController _controller;
         private Transform _camera;
-        private Renderer _body;
+        private Renderer[] _body;
+        private Animator _animator;
+        private PlayerTalk _talk;
         private Vector3 _start;
+        private float _size;
         private float _yaw;
         private float _pitch = 12f;
         private float _fall;
@@ -27,8 +33,11 @@ namespace OneCity.Dev
         private void Start()
         {
             _controller = GetComponent<CharacterController>();
-            _body = GetComponentInChildren<Renderer>();
+            _talk = GetComponent<PlayerTalk>();
+            _animator = GetComponentInChildren<Animator>();
+            _body = GetComponentsInChildren<Renderer>();
             _camera = Camera.main.transform;
+            _size = transform.localScale.y;
             _yaw = _camera.eulerAngles.y;
             _start = transform.position;
             Cursor.lockState = CursorLockMode.Locked;
@@ -48,7 +57,8 @@ namespace OneCity.Dev
             if (keys.vKey.wasPressedThisFrame)
             {
                 _isFirstPerson = !_isFirstPerson;
-                _body.enabled = !_isFirstPerson;
+                foreach (Renderer part in _body)
+                    part.enabled = !_isFirstPerson;
             }
 
             if (Cursor.lockState == CursorLockMode.Locked)
@@ -64,13 +74,14 @@ namespace OneCity.Dev
         {
             float side = (keys.dKey.isPressed ? 1f : 0f) - (keys.aKey.isPressed ? 1f : 0f);
             float ahead = (keys.wKey.isPressed ? 1f : 0f) - (keys.sKey.isPressed ? 1f : 0f);
-            Quaternion facing = Quaternion.Euler(0f, _yaw, 0f);
-            Vector3 direction = Vector3.ClampMagnitude(facing * new Vector3(side, 0f, ahead), 1f);
+            Vector3 direction = Vector3.ClampMagnitude(Quaternion.Euler(0f, _yaw, 0f) * new Vector3(side, 0f, ahead), 1f);
 
-            _fall = _controller.isGrounded ? -2f : _fall + Gravity * Time.deltaTime;
+            _fall = _controller.isGrounded ? -2f : _fall + Gravity * _size * Time.deltaTime;
             float speed = keys.leftShiftKey.isPressed ? _runSpeed : _walkSpeed;
-            _controller.Move((direction * speed + Vector3.up * _fall) * Time.deltaTime);
-            transform.rotation = facing;
+            _controller.Move((direction * (speed * _size) + Vector3.up * _fall) * Time.deltaTime);
+            Turn(direction);
+            if (_animator != null)
+                _animator.SetFloat("Speed", direction.magnitude * speed, SpeedSmoothing, Time.deltaTime);
 
             if (transform.position.y > _start.y - 20f)
                 return;
@@ -80,11 +91,21 @@ namespace OneCity.Dev
             _fall = 0f;
         }
 
+        // Where it walks, or towards the person it talks with.
+        private void Turn(Vector3 direction)
+        {
+            if (direction.sqrMagnitude < 0.01f && _talk != null && _talk.IsTalking)
+                direction = _talk.PersonPosition - transform.position;
+            direction.y = 0f;
+            if (direction.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), TurnSpeed * Time.deltaTime);
+        }
+
         private void LateUpdate()
         {
             Quaternion view = Quaternion.Euler(_pitch, _yaw, 0f);
-            Vector3 eyes = transform.position + Vector3.up * EyeHeight;
-            float distance = _isFirstPerson ? 0f : _cameraDistance;
+            Vector3 eyes = transform.position + Vector3.up * (EyeHeight * _size);
+            float distance = _isFirstPerson ? 0f : _cameraDistance * _size;
             // Starts inside the player's own collider, which such a cast ignores.
             if (distance > 0f && Physics.SphereCast(eyes, 0.2f, view * Vector3.back, out RaycastHit hit, distance))
                 distance = hit.distance;

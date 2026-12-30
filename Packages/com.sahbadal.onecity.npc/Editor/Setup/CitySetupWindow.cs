@@ -11,7 +11,7 @@ namespace OneCity.Npc.Editor
     /// <summary>One window for everything: setting up a city, and changing it afterwards.</summary>
     public sealed partial class CitySetupWindow : EditorWindow
     {
-        private static readonly string[] s_pages = { "Start", "Crowd", "People", "Places", "Events", "Devices", "Check" };
+        private static readonly string[] s_pages = { "Start", "Crowd", "People", "Places", "Events", "Speech", "Devices", "Check" };
 
         [SerializeField] private int _page;
         [SerializeField] private Vector2 _scroll;
@@ -76,7 +76,8 @@ namespace OneCity.Npc.Editor
                 case 2: DrawPeople(); break;
                 case 3: DrawPlaces(); break;
                 case 4: DrawEvents(); break;
-                case 5: DrawDevices(); break;
+                case 5: DrawSpeech(); break;
+                case 6: DrawDevices(); break;
                 default: DrawCheck(); break;
             }
             EditorGUILayout.Space();
@@ -136,6 +137,7 @@ namespace OneCity.Npc.Editor
             _options.AddPlaces = EditorGUILayout.Toggle("Find benches and shops", _options.AddPlaces);
             _options.AddEvents = EditorGUILayout.Toggle("Rain and other events", _options.AddEvents);
             _options.MarkPlayer = EditorGUILayout.Toggle("React to the player", _options.MarkPlayer);
+            _options.AddSpeech = EditorGUILayout.Toggle("Talk with the player", _options.AddSpeech);
             using (new EditorGUI.DisabledScope(CitySetup.Pedestrians != null))
             {
                 string folder = CitySetup.GetFolder(_options.Folder);

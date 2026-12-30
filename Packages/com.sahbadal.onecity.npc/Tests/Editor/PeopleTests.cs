@@ -53,6 +53,58 @@ namespace OneCity.Npc.Tests
             }
         }
 
+        // Big people in a busy street. They used to stop in front of every group and lamp post.
+        [Test]
+        public void BusyStreet_NobodyStopsForLong()
+        {
+            const float size = 1.75f;
+            _simulation = new PedestrianSimulation(_network.BuildGraph(), WalkingSide.Left, 1.1f * size, 1.5f * size, 0.25f * size, 3) { BodySize = size };
+            for (int i = 0; i < 60; i++)
+                _simulation.TryAddAlongPath(i % 4);
+            Run(5f);
+            int slow = 0;
+            int all = 0;
+            for (int second = 0; second < 120; second++)
+            {
+                Run(1f);
+                for (int i = 0; i < _simulation.Count; i++)
+                {
+                    all++;
+                    slow += _simulation[i].Speed < 0.4f ? 1 : 0;
+                }
+            }
+            Assert.That(slow / (float)all, Is.LessThan(0.02f));
+        }
+
+        [Test]
+        public void KindsGetTheCharactersThatSuitThem()
+        {
+            var characters = new List<GameObject>();
+            foreach (string character in new[] { "Male_Senior", "Female_Student", "Remy" })
+                characters.Add(Keep(new GameObject(character) { name = character }));
+            var settings = Keep(ScriptableObject.CreateInstance<PedestrianSettings>());
+            var minds = new List<MindModel>();
+            foreach (string kind in new[] { "Mind_Senior", "Mind_Student" })
+            {
+                var mind = Keep(ScriptableObject.CreateInstance<NpcMind>());
+                mind.name = kind;
+                minds.Add(new MindModel(mind));
+            }
+            var roster = new Roster(_network.BuildGraph(), new Place[0], new int[0], settings, minds, 3, new System.Random(2), characters);
+            for (int i = 0; i < 100; i++)
+            {
+                Assert.That(roster[i].Character == (roster[i].Kind == "Mind_Senior" ? 1 : 0), Is.False);
+                Assert.That(roster[i].IsWoman, Is.EqualTo(roster[i].Character == 1));
+                Assert.That(new List<string>(settings.WomenNames).Contains(roster[i].Name), Is.EqualTo(roster[i].IsWoman));
+            }
+        }
+
+        private T Keep<T>(T item) where T : Object
+        {
+            _created.Add(item);
+            return item;
+        }
+
         [Test]
         public void FriendOfSomeoneWhoLeft_WalksOnAlone()
         {

@@ -20,12 +20,12 @@ namespace OneCity.Npc
         public bool IsGreeting(float time) => time < _greetUntil;
 
         /// <summary>Returns true at the moment a greeting starts.</summary>
-        public bool Update(in Pedestrian person, Vector3 player, float time, float dt)
+        public bool Update(in Pedestrian person, Vector3 player, float time, float dt, float size)
         {
             Vector3 toPlayer = player - person.Position;
             toPlayer.y = 0f;
-            float distance = toPlayer.magnitude;
-            bool canSee = distance < LookDistance && Vector3.Dot(person.Forward, toPlayer) > -0.2f * distance;
+            float distance = toPlayer.magnitude / size;
+            bool canSee = distance < LookDistance && Vector3.Dot(person.Forward, toPlayer) > -0.2f * distance * size;
             if (!canSee || person.IsFleeing)
             {
                 _closeTime = 0f;

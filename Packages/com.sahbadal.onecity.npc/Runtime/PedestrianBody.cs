@@ -57,6 +57,11 @@ namespace OneCity.Npc
         internal PlayerAttention Attention;
 
         internal int CharacterIndex { get; set; }
+        internal float Scale => _scale;
+
+        /// <summary>Just above the head.</summary>
+        internal Vector3 SpeechPoint => (_head != null ? _head.position : transform.position + Vector3.up * (NormalHeadHeight * _scale))
+            + Vector3.up * (0.36f * _size * _scale);
 
         private void Awake()
         {
@@ -228,8 +233,10 @@ namespace OneCity.Npc
             _animationTime = 0f;
         }
 
-        private bool IsVisible()
+        internal bool IsVisible()
         {
+            if (_renderers == null)
+                return true;
             foreach (Renderer part in _renderers)
             {
                 if (part.isVisible)

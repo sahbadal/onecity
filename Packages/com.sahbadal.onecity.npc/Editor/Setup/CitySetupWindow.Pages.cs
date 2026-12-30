@@ -121,7 +121,7 @@ namespace OneCity.Npc.Editor
                 EditorGUILayout.HelpBox(_message, MessageType.Info);
             DrawFields(settings, "_characters");
             EditorGUILayout.LabelField("Finished prefabs with their own Animator can be dragged straight into this list.");
-            DrawFields(settings, "_clothColours", "_clothNames", "_names");
+            DrawFields(settings, "_clothColours", "_clothNames", "_names", "_womenNames", "_womenCharacters");
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Behaviour", EditorStyles.boldLabel);
@@ -368,6 +368,34 @@ namespace OneCity.Npc.Editor
             EditorUtility.SetDirty(crowdEvent);
             CityEvent cityEvent = CitySetup.AddEvent(crowdEvent);
             _open.Add(cityEvent);
+        }
+
+        private void DrawSpeech()
+        {
+            PedestrianSettings settings = CitySetup.GetSettings(CitySetup.Pedestrians);
+            if (NeedsSetup(settings))
+                return;
+
+            EditorGUILayout.HelpBox("The player goes to someone, starts to talk and asks questions. The answers fit who the person is and what they do, need and see at that moment. "
+                + "People also say something in passing. Player Talk on the player has Begin(), Ask(number), Say(text) and End(): call them from your keys, buttons or VR controllers.", MessageType.Info);
+            using (new EditorGUI.DisabledScope(Application.isPlaying))
+            {
+                if (GUILayout.Button(settings.Speech == null ? "Let people talk" : "Let the player of this scene talk", GUILayout.Height(28f)))
+                    _next = () => _message = CitySetup.AddSpeech(CitySetup.GetFolderOf(settings));
+            }
+            if (_message != null)
+                EditorGUILayout.HelpBox(_message, MessageType.Info);
+            DrawFields(settings, "_speech", "_showsSpeech");
+            if (settings.Speech == null)
+                return;
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("What the player can ask, and what people say", EditorStyles.boldLabel);
+            DrawFields(settings.Speech, "_remarksPerMinute", "_reactionChance", "_questions", "_lines");
+            EditorGUILayout.HelpBox("'When' limits a line to people for whom it is true, for example: Rain, Senior, Hunger. You can use the names of your own events, "
+                + "places, needs, activities and kinds of people, and: Morning, Afternoon, Evening, Night, Man, Woman, Walking, Sitting, Working, Waiting, Talking, Scared, Crossing, "
+                + "With Friend, Going To Work, Going Home, Has Job, Doing, On The Way, Fine.\n\n"
+                + "For answers from an AI, give PedestrianSystem.Voice your own INpcVoice. It receives the question together with a description of the person and the moment.", MessageType.None);
         }
 
         private void DrawDevices()

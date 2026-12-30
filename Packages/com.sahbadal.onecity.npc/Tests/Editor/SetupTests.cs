@@ -23,8 +23,8 @@ namespace OneCity.Npc.Tests
         {
             int village = CitySetup.SuggestCrowd(CrowdLevel.Normal, 600f);
             int town = CitySetup.SuggestCrowd(CrowdLevel.Normal, 3000f);
-            Assert.That(village, Is.EqualTo(50));
-            Assert.That(town, Is.EqualTo(250));
+            Assert.That(village, Is.EqualTo(15));
+            Assert.That(town, Is.EqualTo(75));
             Assert.That(CitySetup.SuggestCrowd(CrowdLevel.Quiet, 3000f), Is.LessThan(town));
             Assert.That(CitySetup.SuggestCrowd(CrowdLevel.Packed, 3000f), Is.GreaterThan(town));
         }
