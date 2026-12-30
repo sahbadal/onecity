@@ -23,6 +23,8 @@ No NavMesh, no waypoints to place by hand and no code needed to start. Everythin
 | **A crowd that follows the player** | Life is where the player is. Everybody else goes on unseen and costs almost nothing. |
 | **Your characters** | Put Mixamo files in a folder and press a button, or use finished prefabs with your own Animator Controller. |
 
+![People on a street corner in a low poly city](docs/images/street.png)
+
 ## Requirements
 
 - Unity **6.3 LTS** (6000.3) or newer
