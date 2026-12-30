@@ -84,7 +84,7 @@ namespace OneCity.Npc
                 Vector3 toOther = obstacle.Position - self.Position;
                 push += PushFrom(toOther, _radius + obstacle.Radius, right);
                 if (decides)
-                    Notice(toOther, Vector3.zero, _radius + obstacle.Radius, along, right, offset, maxAhead, true);
+                    Notice(toOther, obstacle.Velocity, _radius + obstacle.Radius, along, right, offset, maxAhead, !obstacle.IsPlayer);
             }
             return push;
         }

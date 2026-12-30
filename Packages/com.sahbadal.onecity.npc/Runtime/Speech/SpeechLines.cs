@@ -18,6 +18,8 @@ namespace OneCity.Npc
         public const string Remark = "Remark";
         public const string Reaction = "Reaction";
         public const string Unknown = "Unknown";
+        /// <summary>Someone was run into. "When" can use: Player Did It, Again, Angry, Person Did It, Nearly, In The Way, Each Other.</summary>
+        public const string Bump = "Bump";
 
         [Serializable]
         public struct Question
@@ -33,7 +35,7 @@ namespace OneCity.Npc
         [Serializable]
         public struct Line
         {
-            [Tooltip("Greeting, Goodbye, Remark, Reaction, Unknown, or the topic of a question.")]
+            [Tooltip("Greeting, Goodbye, Remark, Reaction, Bump, Unknown, or the topic of a question.")]
             public string Topic;
             [Tooltip("Empty = always. Otherwise what must be true, separated by commas: Rain, Senior, Hunger, Morning, Woman, With Friend, "
                 + "Going To Work, Bench, Eat Standing. With ! in front it must not be true.")]

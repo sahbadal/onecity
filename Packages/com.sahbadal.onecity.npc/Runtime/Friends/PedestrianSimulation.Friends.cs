@@ -56,6 +56,9 @@ namespace OneCity.Npc
             return null;
         }
 
+        private bool IsFriendInside(in Pedestrian person) => person.LeaderIndex < Count && _people[person.LeaderIndex].Id == person.Leader
+            && _people[person.LeaderIndex].Activity == PedestrianActivity.Inside;
+
         private bool TryFindLeader(ref Pedestrian person, out int index)
         {
             index = person.LeaderIndex;
@@ -94,7 +97,7 @@ namespace OneCity.Npc
             if (!isLost)
             {
                 ref readonly Pedestrian found = ref _people[leaderIndex];
-                isLost = found.HasLeft || found.IsInside || found.IsFleeing || found.IsLeaving || found.IsOnDuty || person.IsFleeing || person.IsLeaving
+                isLost = found.HasLeft || (found.IsInside && found.Activity != PedestrianActivity.Inside) || found.IsFleeing || found.IsLeaving || found.IsOnDuty || person.IsFleeing || person.IsLeaving
                     || IsGoingForEvent(person) || Vector3.Distance(found.Position, person.Position) > LoseFriendDistance * BodySize;
             }
             if (isLost)
@@ -178,6 +181,12 @@ namespace OneCity.Npc
             float gap = Vector3.Dot(Flat(leader.Position - person.Position), along) - behind;
             person.FriendLateral = Mathf.Clamp(lateral, -halfWidth, halfWidth);
             person.FriendPace = Mathf.Clamp(leader.Speed + gap * 1.2f, 0f, leader.PreferredSpeed * MaxFriendPace);
+
+            // Right in front of the friend: walks on, because waiting there would stop them both.
+            Vector3 toPerson = Flat(person.Position - leader.Position);
+            float ahead = Vector3.Dot(toPerson, along);
+            if (ahead > 0f && Mathf.Abs(Vector3.Dot(toPerson, Right(along))) < BodyWidth * BodySize && ahead < 2f * BodySize)
+                person.FriendPace = leader.PreferredSpeed;
         }
 
         // At a corner: the same way as the friend.
@@ -205,7 +214,7 @@ namespace OneCity.Npc
         private void StandWithFriend(int index, in Pedestrian leader, float dt)
         {
             ref Pedestrian person = ref _people[index];
-            Vector3 friend = leader.Activity == PedestrianActivity.Talking || leader.Activity == PedestrianActivity.Waiting ? leader.Position : leader.Target;
+            Vector3 friend = leader.Activity == PedestrianActivity.Inside ? _places[leader.Place].Door : leader.Activity == PedestrianActivity.Talking || leader.Activity == PedestrianActivity.Waiting ? leader.Position : leader.Target;
             if (person.Activity != PedestrianActivity.Accompanying || Flat(friend - person.FriendSpot).sqrMagnitude > 1f * BodySize)
             {
                 person.Activity = PedestrianActivity.Accompanying;

@@ -202,6 +202,70 @@ namespace OneCity.Npc.Editor
             ("Reaction", "Festival", "Suno, music aa raha hai!")
         };
 
+        // For activities that came later. AddNewLines gives them to assets that were made before.
+        private static readonly (string Topic, string When, string Text)[] s_newLines =
+        {
+            ("WhatAreYouDoing", "Inside, Shop, Doing", "Shopping kar {raha|rahi} hoon, kuch accha mil jaye."),
+            ("WhatAreYouDoing", "Inside, Shop", "Bas dekh {raha|rahi} hoon, kya kya naya aaya hai."),
+            ("WhatAreYouDoing", "Inside, Cafe, Doing", "Kuch order karne {aaya|aayi} hoon, bhookh lagi hai."),
+            ("WhatAreYouDoing", "Inside, Cafe, Sitting, Doing", "Aaram se kha {raha|rahi} hoon. Yahan ka khaana mast hai!"),
+            ("WhatAreYouDoing", "Doing, Jog", "Jogging! Fit rehna hai na."),
+            ("WhatAreYouDoing", "Doing, Drink On Bench", "Coffee pee {raha|rahi} hoon, aaram se baith ke."),
+            ("WhatAreYouDoing", "Doing, Phone On Bench", "Reels dekh {raha|rahi} hoon, time pass."),
+            ("WhatAreYouDoing", "On The Way, Eat Inside", "Kuch khaane ja {raha|rahi} hoon, bahut bhookh lagi hai."),
+            ("WhatAreYouDoing", "On The Way, Get Takeaway", "Khaana pack karane ja {raha|rahi} hoon."),
+            ("WhatAreYouDoing", "On The Way, Get Coffee", "Coffee lene ja {raha|rahi} hoon."),
+            ("WhereAreYouGoing", "Inside, Doing", "Abhi toh kahin nahi, yahin andar hoon."),
+            ("WhereAreYouGoing", "Doing, Jog", "Bas ek round laga ke wapas!"),
+            ("WhereAreYouGoing", "On The Way, Eat Inside", "Restaurant. Aap bhi chalo!"),
+            ("WhereAreYouGoing", "On The Way, Get Takeaway", "Khaana lene, phir kahin baith ke {khaunga|khaungi}."),
+            ("WhereAreYouGoing", "On The Way, Get Coffee", "Coffee shop. Bina coffee ke dimaag nahi chalta."),
+            ("WhereAreYouGoing", "On The Way, Drink On Bench", "Kisi bench pe, baith ke coffee {piyunga|piyungi}."),
+            ("HowAreYou", "Doing, Jog", "Saans phool rahi hai, par maza aa raha hai!"),
+            ("HowAreYou", "Inside, Cafe, Sitting, Doing", "Ekdum mast! Khaana aa gaya, aur kya chahiye."),
+            ("Remark", "Inside, Shop", "Bhaiya, ye kitne ka hai?"),
+            ("Remark", "Inside, Shop", "Isme doosra colour milega?"),
+            ("Remark", "Inside, Cafe, Sitting", "Mmm, bahut tasty hai!"),
+            ("Remark", "Inside, Cafe", "Ek coffee dena, cheeni kam."),
+            ("Remark", "Working, Cafe", "Agla order kiska hai?"),
+            ("Remark", "Doing, Jog", "Huff... bas ek round aur!")
+        };
+
+        private static readonly SpeechLines.Question s_sorry = new SpeechLines.Question { Topic = "Sorry", Text = "Sorry!", Words = "sorry, maaf, galti" };
+
+        // For when someone is run into.
+        private static readonly (string Topic, string When, string Text)[] s_bumpLines =
+        {
+            ("Bump", "Player Did It", "Arre! Dekh ke chalo!"),
+            ("Bump", "Player Did It", "Oye, aaram se!"),
+            ("Bump", "Player Did It", "Sorry sorry... arre, takra toh aap rahe ho!"),
+            ("Bump", "Player Did It", "Bhai, aankhein kholo zara!"),
+            ("Bump", "Player Did It, Student", "Bro, dekh ke yaar!"),
+            ("Bump", "Player Did It, Tourist", "Oh! Careful please!"),
+            ("Bump", "Player Did It, Going To Work", "Hato yaar, pehle hi late ho {raha|rahi} hoon!"),
+            ("Bump", "Player Did It, Sitting", "Arre, main {baitha|baithi} hoon yahan!"),
+            ("Bump", "Player Did It, Working", "Ji, thoda dhyaan se."),
+            ("Bump", "Player Did It, With Friend", "Dekha {friend}? Kaise takra gaya!"),
+            ("Bump", "Player Did It, Again, !First", "Phir se? Ye kya kar rahe ho?"),
+            ("Bump", "Player Did It, Again, !First", "Arre, ek baar mein samajh nahi aata?"),
+            ("Bump", "Player Did It, Angry, !First, !Again", "Pagal ho kya?!"),
+            ("Bump", "Player Did It, Angry, !First, !Again", "Bas bahut ho gaya! Door raho mujhse!"),
+            ("Bump", "Player Did It, Angry, !First, !Again, Senior", "Aaj kal ke bacche... tameez hi nahi hai!"),
+            ("Bump", "Person Did It", "Oh sorry ji!"),
+            ("Bump", "Person Did It", "Sorry, dhyaan nahi tha mera."),
+            ("Bump", "Nearly", "Arre, aaram se bhaago!"),
+            ("Bump", "Nearly", "Itni jaldi kahan ja rahe ho?"),
+            ("Bump", "In The Way", "Excuse me, side please."),
+            ("Bump", "In The Way", "Bhai, thoda hatna."),
+            ("Bump", "In The Way, Senior", "Beta, zara raasta do."),
+            ("Bump", "Each Other", "Sorry sorry!"),
+            ("Bump", "Each Other", "Arre, dekh ke bhai!"),
+            ("Bump", "Player Did It, Senior", "Beta, dekh ke chalo. Gir {jaunga|jaungi} main."),
+            ("Sorry", "", "Koi baat nahi!"),
+            ("Sorry", "", "It's okay, ho jaata hai."),
+            ("Sorry", "Senior", "Koi baat nahi beta, bas dhyaan rakha karo.")
+        };
+
         public static SpeechLines LoadOrCreate(string folder)
         {
             string path = $"{folder}/Speech.asset";
@@ -224,7 +288,35 @@ namespace OneCity.Npc.Editor
                 speech.Questions.Add(new SpeechLines.Question { Topic = topic, Text = text, Words = words });
             foreach ((string topic, string when, string text) in s_lines)
                 speech.Lines.Add(new SpeechLines.Line { Topic = topic, When = when, Text = text });
+            Add(speech, s_newLines);
+            Add(speech, s_bumpLines);
+            speech.Questions.Add(s_sorry);
             return speech;
+        }
+
+        /// <summary>Gives lines that were made with an older version what came later. Returns how many were added.</summary>
+        public static int AddNewLines(SpeechLines speech)
+        {
+            // Without our first line they are the user's own, perhaps in another language.
+            if (!speech.Lines.Exists(line => line.Text == s_lines[0].Text))
+                return 0;
+            int before = speech.Lines.Count;
+            Undo.RecordObject(speech, "Add Speech Lines");
+            if (!speech.Lines.Exists(line => (line.When ?? "").Contains("Inside")))
+                Add(speech, s_newLines);
+            if (!speech.Lines.Exists(line => line.Topic == SpeechLines.Bump))
+            {
+                Add(speech, s_bumpLines);
+                speech.Questions.Add(s_sorry);
+            }
+            EditorUtility.SetDirty(speech);
+            return speech.Lines.Count - before;
+        }
+
+        private static void Add(SpeechLines speech, (string Topic, string When, string Text)[] lines)
+        {
+            foreach ((string topic, string when, string text) in lines)
+                speech.Lines.Add(new SpeechLines.Line { Topic = topic, When = when, Text = text });
         }
     }
 }

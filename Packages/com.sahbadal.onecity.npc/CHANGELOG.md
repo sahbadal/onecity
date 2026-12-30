@@ -38,8 +38,14 @@
 - Speech Lines hold everything that people say, in any language, with different words for men and women. People also say something in passing and when something happens.
 - `INpcVoice` lets an AI answer for the people. It receives a description of the person and the moment.
 - Women and men have fitting names, and characters named after a kind of person, such as `Male_Senior`, are used for that kind.
+- People go into shops, cafés and restaurants and come out with what they bought.
+- Place Inside: a shop with a real inside. People walk in, look at shelves, stand in line, pay, sit down and leave, and a worker stands behind the counter. The Setup window can add an open shop or café as an example.
+- New activities: eating in a café, getting coffee or takeaway, drinking or using the phone on a bench, and jogging. 'Complete my city' adds them to cities that were set up before.
+- People are solid: they keep apart from each other, and the player cannot walk through them.
+- People notice when the player runs into them, runs past too close or stands in their way. They stagger, look and complain, and get angrier each time. `Bumped` tells your game.
 
 ### Changed
 
+- The crowd spreads more evenly. People mostly walk to places not too far away, and corners made of many short paths no longer attract them.
 - People see everybody ahead of them, guess where they will be and drift early to the freest line, so they rarely stop for groups and lamp posts.
 - Cities start with fewer people. The four crowd levels are closer to a real street.

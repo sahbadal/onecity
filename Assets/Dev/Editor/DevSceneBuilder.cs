@@ -208,6 +208,21 @@ namespace OneCity.Dev.Editor
             EditorSceneManager.SaveScene(scene, scene.path);
         }
 
+        [MenuItem("Tools/OneCity Dev/Build Scene 14 - Inside shops")]
+        private static void BuildInsideScene()
+        {
+            string folder = $"{SettingsFolder}/Inside";
+            BuildFullScene("14_Inside", folder);
+            Scene scene = SceneManager.GetActiveScene();
+            if (scene.name != "14_Inside")
+                return;
+            CitySetup.AddSpeech(folder);
+            GameObject.Find("Hud").AddComponent<TalkMenu>();
+            Vector3 player = GameObject.Find("Player").transform.position;
+            Debug.Log($"[OneCity] {CitySetup.AddOpenShop(false, player)} {CitySetup.AddOpenShop(true, player)}");
+            EditorSceneManager.SaveScene(scene, scene.path);
+        }
+
         // Every sound in this folder is used as a scream.
         private static void AddSounds(CrowdEvent crowdEvent)
         {

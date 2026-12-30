@@ -125,7 +125,7 @@ namespace OneCity.Npc.Editor
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Behaviour", EditorStyles.boldLabel);
-            DrawFields(settings, "_walkingSide", "_minSpeed", "_maxSpeed", "_bodyRadius", "_wakeHour", "_bedHour", "_hourVariation",
+            DrawFields(settings, "_walkingSide", "_minSpeed", "_maxSpeed", "_bodyRadius", "_solidPeople", "_wakeHour", "_bedHour", "_hourVariation",
                 "_talkativeness", "_minTalkSeconds", "_maxTalkSeconds", "_maxTalkGroup", "_runSpeed", "_braveShare");
 
             EditorGUILayout.Space();
@@ -242,12 +242,20 @@ namespace OneCity.Npc.Editor
             if (NeedsSetup(settings))
                 return;
 
-            EditorGUILayout.HelpBox("Benches, shops and stops are found by the names of your objects. For anything else, select the objects in the scene and press 'Use selected'.",
+            EditorGUILayout.HelpBox("Benches, shops and stops are found by the names of your objects. For anything else, select the objects in the scene and press 'Use selected'.\n"
+                + "People go into shops and cafés and come out again. If yours have a real inside, add a Place Inside to the Place, and people walk around in there. An open shop is an example of it.",
                 MessageType.Info);
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
                 if (GUILayout.Button("Find places by name", GUILayout.Height(28f)))
                     _next = () => _message = PedestrianSystemEditor.FindPlaces(CitySetup.Pedestrians);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button("Add an open shop"))
+                        _next = () => AddOpenShop(false);
+                    if (GUILayout.Button("Add an open café"))
+                        _next = () => AddOpenShop(true);
+                }
             }
             if (_message != null)
                 EditorGUILayout.HelpBox(_message, MessageType.Info);
@@ -276,6 +284,14 @@ namespace OneCity.Npc.Editor
             }
             if (GUILayout.Button("New kind of place"))
                 _next = () => AddPlaceType(settings);
+        }
+
+        private void AddOpenShop(bool isCafe)
+        {
+            SceneView view = SceneView.lastActiveSceneView;
+            _message = CitySetup.AddOpenShop(isCafe, view != null ? view.pivot : Vector3.zero);
+            if (view != null && Selection.activeGameObject != null)
+                view.FrameSelected();
         }
 
         private void AddPlaceType(PedestrianSettings settings)

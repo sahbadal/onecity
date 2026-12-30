@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OneCity.Core;
 using OneCity.Core.Editor;
 using UnityEditor;
@@ -54,12 +55,18 @@ namespace OneCity.Npc.Editor
             return "There are now office workers, students, tourists and seniors. Press 'Find places in the city' too, so that they have somewhere to go.";
         }
 
-        private static void AddPlaceTypes(PedestrianSettings settings)
+        internal static void AddPlaceTypes(PedestrianSettings settings)
         {
-            foreach (PlaceType type in DefaultPlaceTypes.LoadOrCreate(GetFolder(settings)))
+            List<PlaceType> types = DefaultPlaceTypes.LoadOrCreate(GetFolder(settings));
+            for (int i = 0; i < types.Count; i++)
             {
-                if (!settings.PlaceTypes.Contains(type))
-                    settings.PlaceTypes.Add(type);
+                if (settings.PlaceTypes.Contains(types[i]))
+                    continue;
+                // The order matters: the first kind that fits the name of an object is used.
+                int at = -1;
+                for (int next = i + 1; next < types.Count && at < 0; next++)
+                    at = settings.PlaceTypes.IndexOf(types[next]);
+                settings.PlaceTypes.Insert(at >= 0 ? at : settings.PlaceTypes.Count, types[i]);
             }
             EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssets();

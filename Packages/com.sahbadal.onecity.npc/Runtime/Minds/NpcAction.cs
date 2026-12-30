@@ -37,6 +37,8 @@ namespace OneCity.Npc
         [SerializeField] private GameObject[] _props = new GameObject[0];
         [Tooltip("Done while walking on, without stopping. Leave the place empty for this.")]
         [SerializeField] private bool _whileWalking;
+        [Tooltip("While walking only: 1 = as always, 2.5 = jogging. People out with friends do not run.")]
+        [SerializeField, Range(0.3f, 4f)] private float _pace = 1f;
 
         [Header("Choosing it")]
         [Tooltip("How unattractive this is, in metres: 50 means people would rather walk 50 m further than do it.")]
@@ -53,6 +55,7 @@ namespace OneCity.Npc
         public string Animation => _animation;
         public IReadOnlyList<GameObject> Props => _props;
         public bool WhileWalking => _whileWalking && _place == null;
+        public float Pace => _pace;
         public float Effort => _effort;
         public IReadOnlyList<NeedChange> NeedChanges => _needChanges;
     }

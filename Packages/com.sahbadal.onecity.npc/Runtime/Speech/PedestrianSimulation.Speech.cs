@@ -30,6 +30,7 @@ namespace OneCity.Npc
         internal void TalkWithPlayer(int index, Vector3 player, bool isSpeaking)
         {
             ref Pedestrian person = ref _people[index];
+            person.StareUntil = 0d;
             person.PlayerPosition = player;
             person.IsSpeaking = isSpeaking;
             if (person.IsWithPlayer)
@@ -65,7 +66,7 @@ namespace OneCity.Npc
                 else
                     person.PlayerPosition = _people[friend].PlayerPosition;
             }
-            if (!person.IsWithPlayer && person.WaitsFor == 0)
+            if (!person.IsWithPlayer && person.WaitsFor == 0 && !IsStaring(person))
                 return false;
             if (person.Activity != PedestrianActivity.Walking || person.IsFleeing || _graph.IsCrossing(person.From, person.To))
                 return false;
@@ -84,12 +85,18 @@ namespace OneCity.Npc
                 person.Forward = Turn(person.Forward, toPlayer, TurnDegreesPerSecond * dt);
         }
 
-        private bool IsSeated(in Pedestrian person) =>
-            person.Activity == PedestrianActivity.UsingPlace && person.Place >= 0 && _places[person.Place].Type.IsSeat;
+        private bool IsSeated(in Pedestrian person)
+        {
+            if (person.Place < 0)
+                return false;
+            if (person.Activity == PedestrianActivity.Inside)
+                return person.Stage == InsideStage.AtStop && _places[person.Place].Inside.GetKind(person.Stop) == InsideStopKind.Sit;
+            return person.Activity == PedestrianActivity.UsingPlace && _places[person.Place].Type.IsSeat;
+        }
 
         // Standing with the player, hands free.
         private bool IsFacingPlayer(in Pedestrian person) =>
-            person.IsWithPlayer && person.Speed < 0.1f && !IsSeated(person)
+            (person.IsWithPlayer || IsStaring(person)) && person.Speed < 0.1f && !IsSeated(person)
             && person.Activity != PedestrianActivity.Working && person.Activity != PedestrianActivity.Waiting && person.Activity != PedestrianActivity.Talking;
 
         /// <summary>Collects everything that is true for this person now, in simple words. Speech Lines use them.</summary>
@@ -148,7 +155,7 @@ namespace OneCity.Npc
             if (!brain.HasPlan)
                 return;
             Add(brain.CurrentAction.Source.name);
-            bool isDoing = person.Activity == PedestrianActivity.UsingPlace || IsDoingWhileWalking(person);
+            bool isDoing = person.Activity == PedestrianActivity.UsingPlace || person.Activity == PedestrianActivity.Inside || IsDoingWhileWalking(person);
             Add(isDoing ? "Doing" : "On The Way");
         }
     }

@@ -13,7 +13,8 @@ namespace OneCity.Npc
         Talking,
         Watching,
         Reacting,
-        Accompanying
+        Accompanying,
+        Inside
     }
 
     public struct Pedestrian
@@ -43,6 +44,9 @@ namespace OneCity.Npc
         public bool IsInside { get; internal set; }
 
         public bool IsFleeing { get; internal set; }
+
+        /// <summary>Behind a door, seen or not. Nothing that happens in the street matters there.</summary>
+        public bool IsIndoors => IsInside || WayAt >= 0;
 
         /// <summary>Talking with the player.</summary>
         public bool IsWithPlayer { get; internal set; }
@@ -74,6 +78,7 @@ namespace OneCity.Npc
                 case PedestrianActivity.Watching: return "Watching what is going on";
                 case PedestrianActivity.Working: return IsInside ? "Working inside" : "Working";
                 case PedestrianActivity.Waiting: return "Waiting in line";
+                case PedestrianActivity.Inside: return action != null ? $"Inside: {action}" : "Looking around inside";
                 case PedestrianActivity.GoingToSpot: return "Stepping up";
                 case PedestrianActivity.UsingPlace: return action ?? "Busy";
                 default: return action == null ? "Strolling" : Brain.CurrentAction.Source.WhileWalking ? action : $"On the way: {action}";
@@ -86,7 +91,18 @@ namespace OneCity.Npc
         /// <summary>What this person does about the event, or null.</summary>
         public CrowdEvent.Response Response { get; internal set; }
 
+        internal PedestrianSimulation.InsideStage Stage;
+        internal int WayAt;
+        internal int Stop;
+        internal int LooksLeft;
+        internal bool WillPay;
+        internal bool HasFinished;
         internal bool IsSpeaking;
+        internal Vector3 Before;
+        internal double StareUntil;
+        internal double NextContact;
+        internal double LastBump;
+        internal int BumpCount;
         internal Vector3 PlayerPosition;
         internal int WaitsFor;
         internal RunningEvent Event;

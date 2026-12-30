@@ -11,6 +11,9 @@ namespace OneCity.Npc
         private const float WalkAwayDistance = 4.5f;
         private const float LookBeforeTalk = -0.2f;
         private const int MaxBubbles = 6;
+        private const float PoliteShare = 0.35f;
+        private const float NearlyShare = 0.5f;
+        private const int AngryAfter = 4;
         private static readonly string[] s_modelWords = { "building", "prefab", "model", "mesh", "low", "poly", "color", "variant", "place", "door" };
 
         private readonly List<NpcTalk> _talks = new List<NpcTalk>();
@@ -20,6 +23,7 @@ namespace OneCity.Npc
         private readonly System.Random _speechRandom = new System.Random();
         private float _nextRemark;
         private string _lastRemark;
+        private string _lastBump;
 
         /// <summary>Raised for everything that someone says, for example to play a voice.</summary>
         public event System.Action<PedestrianBody, Resident, string> Said;
@@ -125,11 +129,13 @@ namespace OneCity.Npc
 
         internal string FindLine(NpcTalk talk, string topic) => FindLine(_simulation.FindIndex(talk.Id), topic, talk.LastLine);
 
-        private string FindLine(int index, string topic, string last)
+        private string FindLine(int index, string topic, string last, params string[] alsoTrue)
         {
             if (index < 0 || Speech == null)
                 return null;
             _simulation.CollectFacts(index, _facts);
+            foreach (string fact in alsoTrue)
+                _facts.Add(fact);
             string line = Speech.Pick(topic, _facts, _speechRandom, last);
             if (line == null)
                 return null;
@@ -238,6 +244,34 @@ namespace OneCity.Npc
         {
             int index = _bodies.IndexOf(body);
             return index >= 0 ? FindTalk(index) : null;
+        }
+
+        /// <summary>Raised when the player has run into someone. The number tells how often in the last while.</summary>
+        public event System.Action<PedestrianBody, Resident, int> Bumped;
+
+        // "Watch where you are going!"
+        private void Complain()
+        {
+            foreach (Contact contact in _simulation.Contacts)
+            {
+                int index = _simulation.FindIndex(contact.Person);
+                if (index < 0 || _bodies[index] == null)
+                    continue;
+                bool isBetweenPeople = contact.Kind == ContactKind.EachOther;
+                if (contact.Kind == ContactKind.PlayerDidIt)
+                    Bumped?.Invoke(_bodies[index], _simulation[index].Resident, contact.Count);
+                float reach = HearDistance * PeopleSize;
+                bool isHeard = (_simulation[index].Position - ViewerPosition).sqrMagnitude < reach * reach;
+                if (!isHeard || (isBetweenPeople && Random.value > PoliteShare) || (contact.Kind == ContactKind.Nearly && Random.value > NearlyShare))
+                    continue;
+                string mood = contact.Count >= AngryAfter ? "angry" : contact.Count > 1 ? "again" : "first";
+                string line = FindLine(index, SpeechLines.Bump, _lastBump, SpeechLines.Simplify(contact.Kind.ToString()), mood);
+                if (line == null)
+                    continue;
+                _lastBump = line;
+                Speak(contact.Person, line);
+            }
+            _simulation.Contacts.Clear();
         }
 
         // The crowd is never silent: now and then someone near the player says something.

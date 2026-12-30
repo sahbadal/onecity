@@ -14,6 +14,7 @@ namespace OneCity.Npc
         private readonly List<int> _queue = new List<int>();
         private readonly Vector3[] _workerSpots;
         private readonly int[] _sheltered;
+        private readonly List<int> _customers = new List<int>();
         private readonly float _size;
         private int _expected;
         private int _workersPresent;
@@ -26,6 +27,13 @@ namespace OneCity.Npc
             SpotForward = place.GetSpotForward();
             QueueForward = place.GetQueueForward();
             WorkerForward = place.GetWorkerForward();
+            Door = place.transform.position;
+            Popularity = place.Type.Popularity * place.Popularity;
+            if (place.TryGetComponent(out PlaceInside inside) && inside.Way.Count > 0)
+            {
+                Inside = new InsideVisits(inside, size);
+                Door = Inside.GetWay(0);
+            }
 
             _sheltered = new int[place.Type.Shelter == ShelterKind.None ? 0 : place.Type.ShelterRoom];
             _workerSpots = new Vector3[Mathf.Max(1, place.Type.Workers)];
@@ -50,7 +58,14 @@ namespace OneCity.Npc
         public int Node { get; }
         public Vector3 SpotForward { get; }
         public Vector3 QueueForward { get; }
-        public bool HasRoom => _expected < _spots.Length + Type.QueueLength;
+        public bool HasRoom => _expected < _spots.Length + Type.QueueLength + Type.InsideRoom;
+
+        /// <summary>Null when people cannot be seen in there.</summary>
+        public InsideVisits Inside { get; }
+        public Vector3 Door { get; }
+        public float Popularity { get; }
+        public bool HasRoomInside => _customers.Count < Type.InsideRoom;
+        public void Enter(int person) => _customers.Add(person);
 
         public Vector3 GetSpot(int index) => _spots[index];
         public Vector3 GetQueueSpot(int position) => _queueSpots[Mathf.Clamp(position, 0, _queueSpots.Length - 1)];
@@ -123,6 +138,8 @@ namespace OneCity.Npc
         {
             _expected--;
             _queue.Remove(person);
+            _customers.Remove(person);
+            Inside?.Forget(person);
             int spot = System.Array.IndexOf(_users, person);
             if (spot >= 0)
                 _users[spot] = Free;

@@ -36,6 +36,9 @@ namespace OneCity.Npc
         [SerializeField, Min(0.1f)] private float _maxSpeed = 1.5f;
         [SerializeField, Range(0.1f, 1f)] private float _bodyRadius = 0.25f;
 
+        [Tooltip("On: the player cannot walk through people. They get a collider while the player is near.")]
+        [SerializeField] private bool _solidPeople = true;
+
         [Header("Goals")]
         [Tooltip("Each person gets one of these at random. Add one twice to make it twice as common. Empty = people only stroll and visit places.")]
         [SerializeField] private List<NpcMind> _minds = new List<NpcMind>();
@@ -107,6 +110,7 @@ namespace OneCity.Npc
         public float MinSpeed => Mathf.Min(_minSpeed, _maxSpeed);
         public float MaxSpeed => Mathf.Max(_minSpeed, _maxSpeed);
         public float BodyRadius => _bodyRadius;
+        public bool SolidPeople => _solidPeople;
         public float Talkativeness => _talkativeness;
         public float MinTalkSeconds => Mathf.Min(_minTalkSeconds, _maxTalkSeconds);
         public float MaxTalkSeconds => Mathf.Max(_minTalkSeconds, _maxTalkSeconds);

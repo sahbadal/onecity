@@ -13,6 +13,7 @@ namespace OneCity.Npc.Editor
         // Smaller things are not shops but, for example, a "Coffee Shop Chair".
         private const float MinShopSize = 1.5f;
         internal const string ParentName = "Places";
+        private const string FurnitureNames = "chair, table, stool, sofa, sign, signboard, board, lamp, menu, umbrella";
 
         /// <summary>Returns a short summary. Places that already exist are left as they are.</summary>
         public static string Find(PathNetwork network, IReadOnlyList<PlaceType> types)
@@ -25,7 +26,7 @@ namespace OneCity.Npc.Editor
             foreach (Transform transform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID))
             {
                 PlaceType type = FindType(transform, types);
-                if (type == null || known.Contains(transform) || IsInsideMatch(transform, type) || IsGroup(transform, type))
+                if (type == null || known.Contains(transform) || IsFurniture(transform.name, type) || IsInsideMatch(transform, type) || IsGroup(transform, type))
                     continue;
                 if (transform.GetComponentInParent<Place>() != null || !TryGetBounds(transform, out Bounds bounds))
                     continue;
@@ -115,6 +116,9 @@ namespace OneCity.Npc.Editor
             gameObject.AddComponent<Place>().Set(type, layout.Spots, source);
             Undo.RegisterCreatedObjectUndo(gameObject, "Find Places");
         }
+
+        // A "Coffee Shop Chair" is not a shop, however big it is.
+        internal static bool IsFurniture(string objectName, PlaceType type) => type.WorkInside && NameMatcher.Matches(objectName, FurnitureNames);
 
         // A piece of road called "Road Lane Bus Stop" is not the bus stop itself.
         private static bool IsSurface(Transform transform, SurfaceSorter sorter) =>

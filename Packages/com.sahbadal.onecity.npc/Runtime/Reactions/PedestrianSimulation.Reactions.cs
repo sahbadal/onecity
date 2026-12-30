@@ -30,7 +30,11 @@ namespace OneCity.Npc
         private float GetPace(in Pedestrian person) =>
             person.IsFleeing ? RunSpeed * Mathf.Lerp(0.8f, 1.1f, person.Lane)
             : person.Leader != 0 && person.Activity == PedestrianActivity.Walking ? person.FriendPace
-            : person.PreferredSpeed * Hurry * (person.Response?.Pace ?? 1f);
+            : person.PreferredSpeed * Hurry * (person.Response?.Pace ?? 1f) * GetActionPace(person);
+
+        // For example jogging. With friends everybody walks.
+        private static float GetActionPace(in Pedestrian person) =>
+            person.Friends == 0 && IsDoingWhileWalking(person) ? person.Brain.CurrentAction.Source.Pace : 1f;
 
         private void ForgetOldDangers()
         {
@@ -43,7 +47,7 @@ namespace OneCity.Npc
 
         private void NoticeDanger(ref Pedestrian person)
         {
-            if (person.IsInside || person.HasLeft)
+            if (person.IsIndoors || person.HasLeft)
                 return;
 
             if (person.ReactAt > 0d)

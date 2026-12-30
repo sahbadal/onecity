@@ -86,6 +86,7 @@ namespace OneCity.Npc.Tests
         {
             AddPeople(120);
             var velocity = new Vector3[_simulation.Count];
+            int sudden = 0;
             for (int frame = 0; frame < 72 * 30; frame++)
             {
                 _simulation.Step(FrameTime);
@@ -93,10 +94,14 @@ namespace OneCity.Npc.Tests
                 {
                     float change = (_simulation[i].Velocity - velocity[i]).magnitude;
                     velocity[i] = _simulation[i].Velocity;
-                    if (frame > 0)
-                        Assert.That(change, Is.LessThan(0.08f));
+                    if (frame == 0)
+                        continue;
+                    // Only touching someone stops a person faster than usual.
+                    Assert.That(change, Is.LessThan(0.4f));
+                    sudden += change > 0.08f ? 1 : 0;
                 }
             }
+            Assert.That(sudden / (72f * 30f * _simulation.Count), Is.LessThan(0.002f));
         }
 
         [Test]

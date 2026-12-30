@@ -157,7 +157,7 @@ namespace OneCity.Npc
                 return;
             }
 
-            if (person.IsInside || _time < person.NextEventCheck)
+            if (person.IsIndoors || _time < person.NextEventCheck)
                 return;
             person.NextEventCheck = _time + EventCheckSeconds;
 
@@ -199,7 +199,7 @@ namespace OneCity.Npc
                 return;
 
             RunningEvent running = person.PendingEvent;
-            if (running.IsOver || person.IsInside)
+            if (running.IsOver || person.IsIndoors)
             {
                 person.Noticed &= ~running.Bit;
                 person.PendingEvent = null;

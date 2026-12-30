@@ -68,6 +68,8 @@ namespace OneCity.Npc.Editor
 
                 if (isNewCity)
                     report.Add($"Crowd: {SetCrowd(options.Crowd)} people at the busiest time.");
+                if (!isNewCity)
+                    report.Add(AddNewest(pedestrians));
                 if (options.AddGoals && GetSettings(pedestrians).Minds.Count == 0)
                 {
                     PedestrianSystemEditor.AddStarterMind(pedestrians);
@@ -322,6 +324,77 @@ namespace OneCity.Npc.Editor
                 return "Player: none found. Add a Crowd Obstacle to your player, so that people walk around it.";
             Undo.AddComponent<CrowdObstacle>(player);
             return $"Player: people walk around '{player.name}', look at it and greet it.";
+        }
+
+        /// <summary>Brings a city that was set up with an older version up to date. Your own changes stay.</summary>
+        public static string AddNewest(PedestrianSystem pedestrians)
+        {
+            PedestrianSettings settings = GetSettings(pedestrians);
+            string folder = GetFolderOf(settings);
+            var report = new List<string>();
+            var shop = AssetDatabase.LoadAssetAtPath<PlaceType>($"{folder}/Place_Shop.asset");
+            if (shop != null && AssetDatabase.LoadAssetAtPath<PlaceType>($"{folder}/Place_Cafe.asset") == null)
+                report.Add(OpenShops(settings, folder, shop));
+
+            bool hasCafes = AssetDatabase.LoadAssetAtPath<PlaceType>($"{folder}/Place_Cafe.asset") != null;
+            int activities = hasCafes ? StarterMind.AddNewActivities(folder, settings.Minds) : 0;
+            if (activities > 0)
+                report.Add("people also eat in cafés, get coffee and jog");
+            if (settings.Speech != null && StarterSpeech.AddNewLines(settings.Speech) > 0)
+                report.Add("they have more to say");
+            AssetDatabase.SaveAssets();
+            return report.Count == 0 ? "Newest activities: already there." : $"Newest activities: {string.Join(", ", report)}.";
+        }
+
+        // Shops used to be only for looking at. Now people go in, and those that sell food are cafés.
+        private static string OpenShops(PedestrianSettings settings, string folder, PlaceType shop)
+        {
+            PedestrianSystemEditor.AddPlaceTypes(settings);
+            var cafe = AssetDatabase.LoadAssetAtPath<PlaceType>($"{folder}/Place_Cafe.asset");
+            if (shop.InsideRoom == 0)
+            {
+                var data = new SerializedObject(shop);
+                data.FindProperty("_insideRoom").intValue = 8;
+                data.FindProperty("_maxInsideSeconds").floatValue = 70f;
+                data.ApplyModifiedProperties();
+            }
+
+            int cafes = 0;
+            foreach (Place place in Object.FindObjectsByType<Place>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (place.Type != shop)
+                    continue;
+                if (place.Source != null && PlaceFinder.IsFurniture(place.name, shop))
+                {
+                    Undo.DestroyObjectImmediate(place.gameObject);
+                    continue;
+                }
+                if (!NameMatcher.Matches(place.name, DefaultPlaceTypes.CafeNames))
+                    continue;
+                var data = new SerializedObject(place);
+                data.FindProperty("_type").objectReferenceValue = cafe;
+                data.ApplyModifiedProperties();
+                cafes++;
+            }
+            return $"people go into shops, and {cafes} of them are cafés and restaurants";
+        }
+
+        /// <summary>Adds a simple shop that people can be seen in, beside a footpath and as near as possible to a point.</summary>
+        public static string AddOpenShop(bool isCafe, Vector3 near)
+        {
+            PedestrianSettings settings = GetSettings(Pedestrians);
+            if (settings == null || Network == null)
+                return "Set up the city first.";
+            string folder = GetFolderOf(settings);
+            AddNewest(Pedestrians);
+            PedestrianSystemEditor.AddPlaceTypes(settings);
+            var type = AssetDatabase.LoadAssetAtPath<PlaceType>($"{folder}/Place_{(isCafe ? "Cafe" : "Shop")}.asset");
+            GameObject shop = OpenShopMaker.AddBesidePath(Network, type, near, settings.PeopleSize, isCafe, folder);
+            if (shop == null)
+                return "There is no room for it beside a footpath.";
+            Selection.activeGameObject = shop;
+            EditorSceneManager.MarkAllScenesDirty();
+            return $"Added '{shop.name}'. It is an example: put a Place Inside on your own shops to open them in the same way.";
         }
 
         /// <summary>Gives people something to say, and lets the player talk with them.</summary>

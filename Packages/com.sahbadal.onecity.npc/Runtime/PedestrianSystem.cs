@@ -162,13 +162,17 @@ namespace OneCity.Npc
             _simulation.ClearObstacles();
             IReadOnlyList<CrowdObstacle> obstacles = CrowdObstacle.Active;
             for (int i = 0; i < obstacles.Count; i++)
-                _simulation.AddObstacle(obstacles[i].transform.position, obstacles[i].Radius);
+            {
+                obstacles[i].Measure(Time.deltaTime);
+                _simulation.AddObstacle(obstacles[i].transform.position, obstacles[i].Radius, obstacles[i].Velocity, obstacles[i].AttractsAttention);
+            }
 
             _simulation.Hurry = _hurry;
             _simulation.Talkativeness = _settings.Talkativeness / (_hurry * _hurry);
             UpdateTalks();
             _simulation.Step(Time.deltaTime);
             UpdateDetail();
+            Complain();
             MakeRemarks();
 
             for (int i = 0; i < _bodies.Count; i++)
@@ -182,6 +186,8 @@ namespace OneCity.Npc
                     CryOut(i);
                 }
                 bool isGreeting = UpdateAttention(i, obstacles);
+                if (_settings.SolidPeople)
+                    _bodies[i].SetSolid(FindNearest(_simulation[i].Position, obstacles, PeopleSize * 0.7f) != null);
                 GameObject prop = _simulation.GetProp(i, out bool usesProp);
                 _bodies[i].Show(_simulation[i], animation, isSitting, isGreeting, prop, usesProp);
             }
@@ -280,6 +286,7 @@ namespace OneCity.Npc
             if (_bodies[index] == null)
                 return;
             HideBubble(_bodies[index]);
+            _bodies[index].SetSolid(false);
             _pool.Release(_bodies[index]);
             _bodies[index] = null;
         }
@@ -555,13 +562,15 @@ namespace OneCity.Npc
             }
         }
 
-        // The Population Profile counts people who are out by choice, not those at work.
+        // The Population Profile counts people in the street, not those at work or out of sight in a shop.
         private int CountFree()
         {
             int free = 0;
             for (int i = 0; i < Count; i++)
             {
-                if (!_simulation[i].IsOnDuty && !_simulation[i].IsLeaving)
+                ref readonly Pedestrian person = ref _simulation[i];
+                bool isInShop = person.IsInside && person.Activity == PedestrianActivity.Inside;
+                if (!person.IsOnDuty && !person.IsLeaving && !isInShop)
                     free++;
             }
             return free;
@@ -574,7 +583,7 @@ namespace OneCity.Npc
             {
                 int index = Random.Range(0, Count);
                 ref readonly Pedestrian person = ref _simulation[index];
-                if (person.IsOnDuty || person.IsLeaving)
+                if (person.IsOnDuty || person.IsLeaving || person.IsIndoors)
                     continue;
                 choice = index;
                 // Those who should be asleep go first.

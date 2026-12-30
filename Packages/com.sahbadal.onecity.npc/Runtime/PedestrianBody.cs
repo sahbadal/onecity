@@ -56,6 +56,8 @@ namespace OneCity.Npc
 
         internal PlayerAttention Attention;
 
+        private CapsuleCollider _solid;
+        private bool _hasOwnCollider;
         internal int CharacterIndex { get; set; }
         internal float Scale => _scale;
 
@@ -114,6 +116,31 @@ namespace OneCity.Npc
                 return;
             _clothes ??= new ClothColours(_renderers, settings.ClothNames);
             _clothes.Dress(resident.Look, settings.ClothColours);
+        }
+
+        /// <summary>Only near the player, because moving colliders cost time.</summary>
+        internal void SetSolid(bool isSolid)
+        {
+            const float width = 0.46f;
+            const float height = 1.7f;
+            if (_solid == null)
+            {
+                if (!isSolid || _hasOwnCollider)
+                    return;
+                _hasOwnCollider = GetComponentInChildren<Collider>() != null;
+                if (_hasOwnCollider)
+                    return;
+                var body = gameObject.AddComponent<Rigidbody>();
+                body.isKinematic = true;
+                body.useGravity = false;
+                _solid = gameObject.AddComponent<CapsuleCollider>();
+                float unscale = 1f / Mathf.Max(0.001f, _ownScale.y);
+                _solid.radius = width * 0.5f * unscale;
+                _solid.height = height * _size * unscale;
+                _solid.center = Vector3.up * (_solid.height * 0.5f);
+            }
+            if (_solid.enabled != isSolid)
+                _solid.enabled = isSolid;
         }
 
         /// <summary>Ends every animation. Needed before the body is switched off, because the Animator remembers.</summary>

@@ -35,6 +35,15 @@ namespace OneCity.Npc
         [SerializeField] private float _distance = 0.5f;
         [SerializeField, Range(0, 12)] private int _queueLength;
 
+        [Header("Going inside")]
+        [Tooltip("How many visitors can be inside at the same time. 0 = nobody goes in. With a Place Inside next to the Place they can be seen in there.")]
+        [SerializeField, Range(0, 60)] private int _insideRoom;
+        [Tooltip("How many of those who only want to look around go in. The others look from outside. Who buys something always goes in.")]
+        [SerializeField, Range(0f, 1f)] private float _insideShare = 0.6f;
+        [Tooltip("Without a Place Inside: how long they stay out of sight.")]
+        [SerializeField, Min(1f)] private float _minInsideSeconds = 20f;
+        [SerializeField, Min(1f)] private float _maxInsideSeconds = 60f;
+
         [Header("When and how often")]
         [Tooltip("Same open and close hour = always open.")]
         [SerializeField, Range(0f, 24f)] private float _openHour;
@@ -62,6 +71,10 @@ namespace OneCity.Npc
         public float Distance => _distance;
         public int QueueLength => _queueLength;
         public float Popularity => _popularity;
+        public int InsideRoom => _insideRoom;
+        public float InsideShare => _insideShare;
+        public float MinInsideSeconds => Mathf.Min(_minInsideSeconds, _maxInsideSeconds);
+        public float MaxInsideSeconds => Mathf.Max(_minInsideSeconds, _maxInsideSeconds);
 
         public float OpenHour => _openHour;
         public float CloseHour => _closeHour;

@@ -12,10 +12,13 @@ namespace OneCity.Npc
         [SerializeField] private PlaceType _type;
         [SerializeField, Min(1)] private int _spots = 1;
         [SerializeField] private bool _queueOnLeft;
+        [Tooltip("How much people like this one, compared with others of its kind. 3 = three times as much.")]
+        [SerializeField, Range(0f, 10f)] private float _popularity = 1f;
         [SerializeField, HideInInspector] private Transform _source;
 
         public PlaceType Type => _type;
         public int Spots => _spots;
+        public float Popularity => _popularity;
 
         /// <summary>The city object this place was made for, if Find Places made it.</summary>
         public Transform Source => _source;

@@ -18,6 +18,7 @@ namespace OneCity.Dev
         [SerializeField] private float _mouseSpeed = 0.12f;
         [SerializeField] private float _cameraDistance = 3.6f;
 
+        private readonly RaycastHit[] _hits = new RaycastHit[16];
         private CharacterController _controller;
         private Transform _camera;
         private Renderer[] _body;
@@ -101,14 +102,25 @@ namespace OneCity.Dev
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), TurnSpeed * Time.deltaTime);
         }
 
+        // Walls stop the camera, people do not. A cast ignores the player's own collider, because it starts inside.
+        private float FindRoomBehind(Vector3 eyes, Vector3 back, float distance)
+        {
+            int count = Physics.SphereCastNonAlloc(eyes, 0.2f, back, _hits, distance);
+            for (int i = 0; i < count; i++)
+            {
+                if (_hits[i].distance > 0f && _hits[i].distance < distance && _hits[i].collider.GetComponentInParent<PedestrianBody>() == null)
+                    distance = _hits[i].distance;
+            }
+            return distance;
+        }
+
         private void LateUpdate()
         {
             Quaternion view = Quaternion.Euler(_pitch, _yaw, 0f);
             Vector3 eyes = transform.position + Vector3.up * (EyeHeight * _size);
             float distance = _isFirstPerson ? 0f : _cameraDistance * _size;
-            // Starts inside the player's own collider, which such a cast ignores.
-            if (distance > 0f && Physics.SphereCast(eyes, 0.2f, view * Vector3.back, out RaycastHit hit, distance))
-                distance = hit.distance;
+            if (distance > 0f)
+                distance = FindRoomBehind(eyes, view * Vector3.back, distance);
             _camera.SetPositionAndRotation(eyes + view * Vector3.back * distance, view);
         }
     }

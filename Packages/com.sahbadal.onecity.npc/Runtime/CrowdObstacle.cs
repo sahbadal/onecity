@@ -15,6 +15,12 @@ namespace OneCity.Npc
         [Tooltip("On for the player: people look at it and greet it.")]
         [SerializeField] private bool _attractsAttention = true;
 
+        private Vector3 _last;
+        private bool _hasLast;
+
+        /// <summary>Measured, so that it works for every kind of movement.</summary>
+        public Vector3 Velocity { get; private set; }
+
         public bool AttractsAttention => _attractsAttention;
         public static IReadOnlyList<CrowdObstacle> Active => s_active;
 
@@ -24,7 +30,27 @@ namespace OneCity.Npc
             set => _radius = Mathf.Max(0.05f, value);
         }
 
-        private void OnEnable() => s_active.Add(this);
+        internal void Measure(float dt)
+        {
+            const float fastest = 40f;
+            const float smoothing = 12f;
+            Vector3 position = transform.position;
+            if (dt > 0f)
+            {
+                Vector3 now = _hasLast ? (position - _last) / dt : Vector3.zero;
+                // Farther than that in one frame is a jump to another place.
+                Velocity = now.sqrMagnitude > fastest * fastest ? Vector3.zero : Vector3.Lerp(Velocity, now, smoothing * dt);
+            }
+            _last = position;
+            _hasLast = true;
+        }
+
+        private void OnEnable()
+        {
+            _hasLast = false;
+            s_active.Add(this);
+        }
+
         private void OnDisable() => s_active.Remove(this);
     }
 }

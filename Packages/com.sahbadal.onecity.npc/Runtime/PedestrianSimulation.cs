@@ -31,6 +31,8 @@ namespace OneCity.Npc
         private const int ThoughtsPerStep = 8;
         private const float SlowTraffic = 1.45f;
         private const float MaxCommuteHours = 6f;
+        private const int MaxNodeAttempts = 100;
+        private const float StayNearShare = 0.7f;
 
         private readonly PathGraph _graph;
         private readonly System.Random _random;
@@ -53,6 +55,7 @@ namespace OneCity.Npc
         private int _searchNode;
         private readonly float[] _nodeCrowd;
         private float _highestCrowd = 1f;
+        private readonly float[] _nodeLength;
         private PlaceVisits[] _places = Array.Empty<PlaceVisits>();
         private int _lastId;
         private Pedestrian[] _people = new Pedestrian[64];
@@ -68,6 +71,7 @@ namespace OneCity.Npc
             _isUsable = IsUsable;
             _nodeCrowd = new float[graph.NodeCount];
             Array.Fill(_nodeCrowd, 1f);
+            _nodeLength = MeasureNodes(graph);
         }
 
         public int Count { get; private set; }
@@ -95,6 +99,7 @@ namespace OneCity.Npc
                 // Bigger people also walk faster, so they have to look farther.
                 _grid = new NeighbourGrid(LookAhead * value);
                 _fixedGrid = new NeighbourGrid(LookAhead * value);
+                _bodyGrid = new NeighbourGrid(BodyWidth * 1.5f * value);
             }
         }
 
@@ -147,12 +152,13 @@ namespace OneCity.Npc
             ref readonly Pedestrian person = ref _people[index];
             isSitting = false;
             if (IsFacingPlayer(person))
-                return person.IsSpeaking ? "Talk" : "Listen";
+                return person.IsSpeaking || !person.IsWithPlayer ? "Talk" : "Listen";
             switch (person.Activity)
             {
+                case PedestrianActivity.Inside: return GetInsideAnimation(person, out isSitting);
                 case PedestrianActivity.Working: return "Work";
                 case PedestrianActivity.Watching: return "Watch";
-                case PedestrianActivity.Accompanying: return person.Speed > 0.1f ? "" : ((int)(_time / 5d) + person.Id) % 3 == 0 ? "Talk" : "Listen";
+                case PedestrianActivity.Accompanying: return person.Speed > 0.1f || IsFriendInside(person) ? "" : ((int)(_time / 5d) + person.Id) % 3 == 0 ? "Talk" : "Listen";
                 case PedestrianActivity.Reacting: return person.Speed < 0.1f ? person.Response.Animation : "";
                 case PedestrianActivity.Talking: return person.Talk.Speaker == person.Id ? "Talk" : "Listen";
             }
@@ -182,7 +188,8 @@ namespace OneCity.Npc
                 return null;
 
             // The phone goes away for a talk with the player.
-            if (!IsFacingPlayer(person) && (IsDoingWhileWalking(person) || (person.Activity == PedestrianActivity.UsingPlace && person.Brain.HasPlan)))
+            bool isAtTable = person.Activity == PedestrianActivity.Inside && IsSeated(person);
+            if (!IsFacingPlayer(person) && (IsDoingWhileWalking(person) || ((person.Activity == PedestrianActivity.UsingPlace || isAtTable) && person.Brain.HasPlan)))
             {
                 IReadOnlyList<GameObject> props = person.Brain.CurrentAction.Source.Props;
                 if (props.Count > 0)
@@ -202,7 +209,7 @@ namespace OneCity.Npc
         {
             ref readonly Pedestrian person = ref _people[index];
             target = person.DangerPosition;
-            if (person.IsWithPlayer || person.WaitsFor != 0)
+            if (person.IsWithPlayer || person.WaitsFor != 0 || IsStaring(person))
             {
                 target = person.PlayerPosition;
                 return true;
@@ -262,13 +269,36 @@ namespace OneCity.Npc
         public int PickNode()
         {
             int node = 0;
-            for (int attempt = 0; attempt < PickAttempts; attempt++)
+            for (int attempt = 0; attempt < MaxNodeAttempts; attempt++)
             {
                 node = _random.Next(_graph.NodeCount);
-                if (_random.NextDouble() * _highestCrowd < _nodeCrowd[node])
+                if (_random.NextDouble() * _highestCrowd < _nodeCrowd[node] * _nodeLength[node])
                     break;
             }
             return node;
+        }
+
+        // How much footpath belongs to each node, from 0 to 1. A corner made of many short pieces must not attract more people than a long street.
+        private static float[] MeasureNodes(PathGraph graph)
+        {
+            const float smallest = 0.02f;
+            float longest = 1f;
+            var result = new float[graph.NodeCount];
+            for (int node = 0; node < result.Length; node++)
+            {
+                float length = 0f;
+                for (int i = 0; i < graph.Degree(node); i++)
+                {
+                    int next = graph.GetNeighbour(node, i);
+                    if (!graph.IsCrossing(node, next))
+                        length += Vector3.Distance(graph.GetPosition(node), graph.GetPosition(next));
+                }
+                result[node] = length;
+                longest = Mathf.Max(longest, length);
+            }
+            for (int node = 0; node < result.Length; node++)
+                result[node] = Mathf.Max(smallest, result[node] / longest);
+            return result;
         }
 
         /// <summary>Lamp posts, trees and other things that never move.</summary>
@@ -284,7 +314,9 @@ namespace OneCity.Npc
         }
 
         public void ClearObstacles() => _obstacles.Clear();
-        public void AddObstacle(Vector3 position, float radius) => _obstacles.Add(new Obstacle(position, radius));
+        /// <param name="isPlayer">People complain when a player runs into them.</param>
+        public void AddObstacle(Vector3 position, float radius, Vector3 velocity = default, bool isPlayer = false) =>
+            _obstacles.Add(new Obstacle(position, radius, velocity, isPlayer));
 
         /// <summary>Adds a person at a node. Without a resident it is a nameless passer-by. Returns false if the node has no path.</summary>
         public bool TryAddAtNode(int node, Resident resident = null) => TryAdd(node, 0f, resident);
@@ -306,6 +338,8 @@ namespace OneCity.Npc
             person.Node = place.Node;
             (person.From, person.To) = (person.To, person.From);
             GoToWorkerSpot(ref person, place);
+            if (person.Activity == PedestrianActivity.Inside)
+                PutAtWorkStop(ref person, place.Inside, place.Inside.FindWorkStop(place.WorkersPresent));
             StartWork(ref person, place);
             person.Position = person.Target;
             person.Forward = person.Facing;
@@ -379,6 +413,7 @@ namespace OneCity.Npc
                     LookForCompany(i);
                     Move(i, step);
                 }
+                KeepApart(step);
             }
         }
 
@@ -402,6 +437,7 @@ namespace OneCity.Npc
             {
                 Id = ++_lastId,
                 Place = -1,
+                WayAt = -1,
                 Route = route,
                 TalkAgainAt = _time + _random.NextDouble() * 20d,
                 LastDanger = _lastDanger,
@@ -431,7 +467,7 @@ namespace OneCity.Npc
             ref Pedestrian person = ref _people[index];
             if (person.HasLeft)
                 return;
-            if ((person.IsWithPlayer || person.WaitsFor != 0) && StandStill(ref person, dt))
+            if ((person.IsWithPlayer || person.WaitsFor != 0 || IsStaring(person)) && StandStill(ref person, dt))
                 return;
             if (person.Leader != 0 && FollowFriend(index, dt))
                 return;
@@ -497,7 +533,9 @@ namespace OneCity.Npc
             position.y = Mathf.Lerp(a.y, b.y, newDistance / length);
             person.Position = position;
 
-            bool stuck = newDistance - distance < 0.2f * dt;
+            // Since the last step, so that being held up by someone else's body counts too.
+            bool stuck = distance - Vector3.Dot(Flat(person.Before - a), along) < 0.2f * dt;
+            person.Before = a + fromStart;
             // Calms down slowly, so that someone who squeezes through a jam also gets out of it.
             person.BlockedTime = stuck ? person.BlockedTime + dt : Mathf.Max(0f, person.BlockedTime - dt * 0.4f);
 
@@ -597,6 +635,12 @@ namespace OneCity.Npc
                 return;
             }
 
+            if (WantsInside(person, place))
+            {
+                GoInside(ref person, place);
+                return;
+            }
+
             person.Activity = PedestrianActivity.Waiting;
             person.Timer = 0f;
             place.Arrive(person.Id);
@@ -604,6 +648,11 @@ namespace OneCity.Npc
 
         private static void GoToWorkerSpot(ref Pedestrian person, PlaceVisits place)
         {
+            if (place.Inside != null && place.Inside.FindWorkStop(place.WorkersPresent) >= 0)
+            {
+                StartInside(ref person, place);
+                return;
+            }
             person.Target = place.GetWorkerSpot(place.WorkersPresent);
             person.Facing = place.WorkerForward;
             person.Timer = 0f;
@@ -614,8 +663,17 @@ namespace OneCity.Npc
         {
             person.Velocity = Vector3.zero;
             person.Activity = PedestrianActivity.Working;
-            person.IsInside = place.Type.WorkInside;
+            // Behind a counter that can be seen.
+            person.IsInside = place.Type.WorkInside && person.WayAt < 0;
             place.StartWork();
+        }
+
+        private static void PutAtWorkStop(ref Pedestrian person, InsideVisits inside, int stop)
+        {
+            person.Stop = stop;
+            person.WayAt = inside.GetNearestWay(stop);
+            person.Target = inside.GetPosition(stop);
+            person.Facing = inside.GetForward(stop);
         }
 
         // Steps to a free place at the edge of the footpath first, out of everyone's way.
@@ -688,12 +746,16 @@ namespace OneCity.Npc
             ref Pedestrian person = ref _people[index];
             // Nobody gets up in the middle of a sentence.
             bool waits = person.IsWithPlayer && (person.Activity == PedestrianActivity.UsingPlace || person.Activity == PedestrianActivity.Reacting
-                || person.Activity == PedestrianActivity.Watching);
+                || person.Activity == PedestrianActivity.Watching || person.Activity == PedestrianActivity.Inside);
             if (!waits)
                 person.Timer += dt;
 
             switch (person.Activity)
             {
+                case PedestrianActivity.Inside:
+                    VisitInside(index, dt);
+                    break;
+
                 case PedestrianActivity.Talking:
                     KeepTalking(index, dt);
                     break;
@@ -810,8 +872,9 @@ namespace OneCity.Npc
 
         private void FinishVisit(ref Pedestrian person)
         {
-            if (person.Brain != null && person.Brain.HasPlan)
+            if (person.Brain != null && person.Brain.HasPlan && !person.HasFinished)
                 person.Brain.CompleteStep();
+            person.HasFinished = false;
             EndVisit(ref person);
         }
 
@@ -831,6 +894,8 @@ namespace OneCity.Npc
 
         private void EndVisit(ref Pedestrian person)
         {
+            if (GoToExit(ref person))
+                return;
             ForgetPlace(ref person);
             WalkOn(ref person);
         }
@@ -856,6 +921,8 @@ namespace OneCity.Npc
             person.Place = -1;
             person.IsOnDuty = false;
             person.IsInside = false;
+            person.WayAt = -1;
+            person.HasFinished = false;
         }
 
         private void TurnBack(ref Pedestrian person)
@@ -981,7 +1048,7 @@ namespace OneCity.Npc
             float bestScore = float.MaxValue;
             foreach (int place in _nearPlaces)
             {
-                float appeal = Mathf.Max(0.05f, type.Popularity * _nodeCrowd[_places[place].Node]);
+                float appeal = Mathf.Max(0.05f, _places[place].Popularity * _nodeCrowd[_places[place].Node]);
                 float distance = Vector3.Distance(near, _graph.GetPosition(_places[place].Node));
                 float score = (10f + distance) * Mathf.Lerp(0.6f, 1.4f, (float)_random.NextDouble()) / appeal;
                 if (score >= bestScore)
@@ -1011,7 +1078,7 @@ namespace OneCity.Npc
                     continue;
 
                 float distance = Vector3.Distance(_graph.GetPosition(node), _graph.GetPosition(place.Node));
-                float score = place.Type.Popularity * _nodeCrowd[place.Node] * (float)_random.NextDouble() / (20f + distance);
+                float score = place.Popularity * _nodeCrowd[place.Node] * (float)_random.NextDouble() / (20f + distance);
                 if (score <= bestScore)
                     continue;
                 bestScore = score;
@@ -1025,15 +1092,26 @@ namespace OneCity.Npc
             return true;
         }
 
+        // Mostly not too far away. Otherwise everybody would always cross the middle of the city.
         private int PickDestination(int node)
         {
-            for (int attempt = 0; attempt < PickAttempts; attempt++)
+            const int choices = 3;
+            int best = -1;
+            float nearest = float.MaxValue;
+            int wanted = _random.NextDouble() < StayNearShare ? choices : 1;
+            for (int attempt = 0; attempt < PickAttempts && wanted > 0; attempt++)
             {
                 int candidate = PickNode();
-                if (candidate != node && _graph.AreConnected(node, candidate))
-                    return candidate;
+                if (candidate == node || !_graph.AreConnected(node, candidate))
+                    continue;
+                wanted--;
+                float distance = (_graph.GetPosition(candidate) - _graph.GetPosition(node)).sqrMagnitude;
+                if (distance >= nearest)
+                    continue;
+                nearest = distance;
+                best = candidate;
             }
-            return _graph.GetNeighbour(node, _random.Next(_graph.Degree(node)));
+            return best >= 0 ? best : _graph.GetNeighbour(node, _random.Next(_graph.Degree(node)));
         }
 
         private int PickExit(in Pedestrian person, int node)
@@ -1089,11 +1167,15 @@ namespace OneCity.Npc
         {
             public readonly Vector3 Position;
             public readonly float Radius;
+            public readonly Vector3 Velocity;
+            public readonly bool IsPlayer;
 
-            public Obstacle(Vector3 position, float radius)
+            public Obstacle(Vector3 position, float radius, Vector3 velocity = default, bool isPlayer = false)
             {
                 Position = position;
                 Radius = radius;
+                Velocity = velocity;
+                IsPlayer = isPlayer;
             }
         }
     }
