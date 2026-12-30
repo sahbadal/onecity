@@ -8,10 +8,13 @@ namespace OneCity.Npc
     {
         private const int StepSources = 8;
         private const int VoiceSources = 5;
-        private const float StepReach = 14f;
+        private const float StepReach = 12f;
+        // The camera of a third person player is a few metres behind.
+        private const float FullyHeard = 3f;
         private const float VoiceReach = 28f;
         private const float WalkStride = 0.74f;
         private const float RunStride = 1.25f;
+        private const float SlowestWalk = 0.3f;
         private const float RunsFrom = 2.4f;
         private const float FadePerSecond = 0.5f;
         private const float NightStarts = 20.5f;
@@ -31,6 +34,7 @@ namespace OneCity.Npc
         private AudioSource _night;
         private int _nextStep;
         private float _playerWalked;
+        private readonly NearestFew _walkers = new NearestFew();
 
         private struct Speaker
         {
@@ -49,18 +53,27 @@ namespace OneCity.Npc
         /// <summary>Call for everybody who is drawn. "walked" is the way since the last step and belongs to the body.</summary>
         public void Walk(Vector3 position, float speed, ref float walked, Vector3 listener, float dt)
         {
-            walked += speed * dt;
-            bool isRunning = speed > RunsFrom * _size;
-            if (walked < (isRunning ? RunStride : WalkStride) * _size)
+            // Swaying on the spot, as with a headset, is not walking.
+            if (speed < SlowestWalk * _size)
                 return;
-            walked = 0f;
+            float distance = (position - listener).sqrMagnitude;
+            _walkers.Add(distance);
             float reach = StepReach * _size;
-            if (_sounds == null || (position - listener).sqrMagnitude > reach * reach)
-                return;
-            PlayStep(position, isRunning, _sounds.StepVolume * (isRunning ? 1.3f : 1f));
+            if (HasStepped(speed, ref walked, dt, out bool isRunning) && _sounds != null && distance < reach * reach && _walkers.IsAmong(distance))
+                PlayStep(position, isRunning, _sounds.CrowdStepVolume);
         }
 
-        public void WalkPlayer(CrowdObstacle player, Vector3 listener, float dt)
+        private bool HasStepped(float speed, ref float walked, float dt, out bool isRunning)
+        {
+            walked += speed * dt;
+            isRunning = speed > RunsFrom * _size;
+            if (walked < (isRunning ? RunStride : WalkStride) * _size)
+                return false;
+            walked = 0f;
+            return true;
+        }
+
+        public void WalkPlayer(CrowdObstacle player, float dt)
         {
             if (_sounds == null || !_sounds.PlayerSteps)
                 return;
@@ -69,7 +82,9 @@ namespace OneCity.Npc
             if (Mathf.Abs(velocity.y) > 2f * _size)
                 return;
             velocity.y = 0f;
-            Walk(player.transform.position, velocity.magnitude, ref _playerWalked, listener, dt);
+            float speed = velocity.magnitude;
+            if (speed >= SlowestWalk * _size && HasStepped(speed, ref _playerWalked, dt, out bool isRunning))
+                PlayStep(player.transform.position, isRunning, _sounds.StepVolume * (isRunning ? 1.2f : 1f));
         }
 
         private void PlayStep(Vector3 position, bool isRunning, float volume)
@@ -159,6 +174,7 @@ namespace OneCity.Npc
             UpdateEvents(dt);
             if (_sounds == null)
                 return;
+            _walkers.Next(_sounds.CrowdSteps);
 
             float night = Mathf.Clamp01(hour >= 12f ? (hour - NightStarts) * 2f : (NightEnds + 1f - hour) * 1.5f);
             float city = _sounds.CityVolume * _sounds.Volume;
@@ -231,7 +247,7 @@ namespace OneCity.Npc
             if (reach <= 0f)
                 return source;
             source.rolloffMode = AudioRolloffMode.Linear;
-            source.minDistance = _size;
+            source.minDistance = FullyHeard * _size;
             source.maxDistance = reach * _size;
             return source;
         }

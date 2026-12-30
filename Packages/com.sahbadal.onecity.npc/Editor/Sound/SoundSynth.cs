@@ -197,25 +197,6 @@ namespace OneCity.Npc.Editor
             return Finish(sound, 0.7f, 0.06f);
         }
 
-        /// <summary>One frightened "aah".</summary>
-        public float[] Shout(bool isWoman)
-        {
-            float[] sound = Create(Between(0.7f, 1f));
-            float high = isWoman ? Between(520f, 640f) : Between(280f, 350f);
-            var resonators = new[] { new Resonator(), new Resonator(), new Resonator() };
-            float phase = 0f;
-            for (int i = 0; i < sound.Length; i++)
-            {
-                float part = i / (float)sound.Length;
-                float pitch = high * (0.75f + 0.35f * Mathf.Sin(Mathf.Clamp01(part * 1.7f) * Mathf.PI * 0.62f) - part * 0.18f) * (1f + 0.02f * Mathf.Sin(i * 0.0021f));
-                phase = Mathf.Repeat(phase + pitch / Rate, 1f);
-                float source = (phase * 2f - 1f + Noise * 0.22f) * Mathf.Clamp01(part * 14f) * Mathf.Clamp01((1f - part) * 3f);
-                sound[i] = resonators[0].Next(source, 900f, 130f) + resonators[1].Next(source, 1500f, 150f) * 0.8f + resonators[2].Next(source, 2900f, 220f) * 0.5f;
-                sound[i] = (float)Math.Tanh(sound[i] * 0.5f);
-            }
-            return Finish(sound, 0.85f, 0.05f);
-        }
-
         /// <summary>Many people talking at the same time, none of them close.</summary>
         public float[] CrowdMurmur(float seconds, int people)
         {
@@ -356,8 +337,8 @@ namespace OneCity.Npc.Editor
             return sound;
         }
 
-        /// <summary>16 bit, one channel.</summary>
-        public static void WriteWav(string path, float[] sound)
+        /// <summary>16 bit.</summary>
+        public static void WriteWav(string path, float[] sound, int rate = Rate, int channels = 1)
         {
             using var writer = new BinaryWriter(File.Create(path));
             int bytes = sound.Length * 2;
@@ -366,10 +347,10 @@ namespace OneCity.Npc.Editor
             writer.Write(new[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' });
             writer.Write(16);
             writer.Write((short)1);
-            writer.Write((short)1);
-            writer.Write(Rate);
-            writer.Write(Rate * 2);
-            writer.Write((short)2);
+            writer.Write((short)channels);
+            writer.Write(rate);
+            writer.Write(rate * channels * 2);
+            writer.Write((short)(channels * 2));
             writer.Write((short)16);
             writer.Write(new[] { 'd', 'a', 't', 'a' });
             writer.Write(bytes);

@@ -10,6 +10,8 @@ namespace OneCity.Npc.Editor
     public static class CrowdSoundMaker
     {
         private const string SimpleFolder = "Sounds/Simple";
+        private const string LevelledFolder = "Sounds/Levelled";
+        private const float ShortEvent = 15f;
         private const float LoopFrom = 4f;
 
         /// <summary>True once the simple sounds were made here, even if they are not used any more.</summary>
@@ -21,12 +23,46 @@ namespace OneCity.Npc.Editor
             string soundFolder = $"{folder}/{SimpleFolder}";
             WriteSimpleSounds(soundFolder);
             CrowdSounds sounds = existing != null ? existing : LoadOrCreate(folder);
-            Use(soundFolder, sounds, events, false);
+            Use(soundFolder, sounds, events, false, null);
             return sounds;
         }
 
         /// <summary>Uses every sound in this folder for what its name says. Returns a summary.</summary>
-        public static string UseFolder(string folder, CrowdSounds sounds, IReadOnlyList<CrowdEvent> events) => Use(folder, sounds, events, true);
+        /// <param name="makesEqual">Uses copies that are equally loud, so that quiet recordings can be heard too.</param>
+        public static string UseFolder(string folder, CrowdSounds sounds, IReadOnlyList<CrowdEvent> events, bool makesEqual = true)
+        {
+            RemoveSimpleVoices(sounds);
+            string levelled = makesEqual ? $"{Path.GetDirectoryName(AssetDatabase.GetAssetPath(sounds)).Replace('\\', '/')}/{LevelledFolder}" : null;
+            return Use(folder, sounds, events, true, levelled);
+        }
+
+        /// <summary>Calculated voices sounded strange, so people are silent until there are recordings. Returns true if some were in use.</summary>
+        internal static bool RemoveSimpleVoices(CrowdSounds sounds)
+        {
+            int before = sounds.Voices.Count;
+            sounds.Voices.RemoveAll(voice => voice.Clips.Length > 0 && Array.TrueForAll(voice.Clips, IsSimple));
+            bool removed = sounds.Voices.Count < before;
+            EditorUtility.SetDirty(sounds);
+            var data = new SerializedObject(sounds);
+            foreach (string list in new[] { "_menTalk", "_womenTalk" })
+                removed |= RemoveSimple(data.FindProperty(list));
+            data.ApplyModifiedProperties();
+            return removed;
+        }
+
+        private static bool RemoveSimple(SerializedProperty list)
+        {
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                if (!IsSimple(list.GetArrayElementAtIndex(i).objectReferenceValue as AudioClip))
+                    return false;
+            }
+            bool hadSome = list.arraySize > 0;
+            list.arraySize = 0;
+            return hadSome;
+        }
+
+        private static bool IsSimple(AudioClip clip) => clip == null || AssetDatabase.GetAssetPath(clip).Contains($"/{SimpleFolder}/");
 
         private static CrowdSounds LoadOrCreate(string folder)
         {
@@ -49,16 +85,6 @@ namespace OneCity.Npc.Editor
                     Write(folder, $"Footstep {i}", () => synth.Step(0.8f));
                 for (int i = 1; i <= 3; i++)
                     Write(folder, $"Footstep Run {i}", () => synth.Step(1.6f));
-                for (int i = 1; i <= 4; i++)
-                {
-                    Write(folder, $"Man Talk {i}", () => synth.Mumble(false, 2.6f));
-                    Write(folder, $"Woman Talk {i}", () => synth.Mumble(true, 2.6f));
-                }
-                for (int i = 1; i <= 2; i++)
-                {
-                    Write(folder, $"Man Scream {i}", () => synth.Shout(false));
-                    Write(folder, $"Woman Scream {i}", () => synth.Shout(true));
-                }
                 Write(folder, "Crowd", () => synth.CrowdMurmur(12f, 14));
                 Write(folder, "City Day", () => synth.CityHum(16f));
                 Write(folder, "Night Crickets", () => synth.Night(12f));
@@ -82,7 +108,7 @@ namespace OneCity.Npc.Editor
             SoundSynth.WriteWav(path, make());
         }
 
-        private static string Use(string folder, CrowdSounds sounds, IReadOnlyList<CrowdEvent> events, bool replaces)
+        private static string Use(string folder, CrowdSounds sounds, IReadOnlyList<CrowdEvent> events, bool replaces, string levelledFolder)
         {
             var lists = new Dictionary<string, List<AudioClip>>();
             var voices = new Dictionary<(string Topic, string When), List<AudioClip>>();
@@ -93,13 +119,18 @@ namespace OneCity.Npc.Editor
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
                 string fileName = Path.GetFileNameWithoutExtension(path);
-                if (clip == null)
+                // Copies that were made earlier are not sources.
+                if (clip == null || path.Contains($"/{LevelledFolder}/"))
                     continue;
                 used++;
+                EditorUtility.DisplayProgressBar("OneCity Sounds", fileName, 0.5f);
                 CrowdEvent crowdEvent = FindEvent(fileName, events);
                 SoundUse use = SoundNames.Guess(fileName, out string topic, out string when, out bool isWoman);
                 // "Explosion Scream" is a voice, not the bang.
-                if (crowdEvent != null && use != SoundUse.Voice && use != SoundUse.Step && use != SoundUse.RunStep)
+                bool isStep = use == SoundUse.Step || use == SoundUse.RunStep;
+                if (levelledFolder != null && (use != SoundUse.Unknown || crowdEvent != null))
+                    clip = SoundLeveller.Level(clip, levelledFolder, clip.length > LoopFrom, isStep);
+                if (crowdEvent != null && use != SoundUse.Voice && !isStep)
                 {
                     SetEventSound(crowdEvent, clip, replaces);
                     continue;
@@ -120,8 +151,12 @@ namespace OneCity.Npc.Editor
                 }
             }
 
+            EditorUtility.ClearProgressBar();
             Undo.RecordObject(sounds, "Use Sounds");
             var data = new SerializedObject(sounds);
+            // Own steps for walking also fit running better than the simple ones.
+            if (replaces && lists.ContainsKey("_steps"))
+                RemoveSimple(data.FindProperty("_runSteps"));
             foreach (KeyValuePair<string, List<AudioClip>> pair in lists)
                 SetClips(data.FindProperty(pair.Key), pair.Value, replaces);
             data.ApplyModifiedProperties();
@@ -151,9 +186,12 @@ namespace OneCity.Npc.Editor
                 return;
             var data = new SerializedObject(crowdEvent);
             data.FindProperty("_sound").objectReferenceValue = clip;
-            data.FindProperty("_soundLoops").boolValue = clip.length > LoopFrom;
+            data.FindProperty("_soundLoops").boolValue = clip.length > LoopFrom && !IsShort(crowdEvent);
             data.ApplyModifiedProperties();
         }
+
+        // A bang happens once, however long its echo is.
+        private static bool IsShort(CrowdEvent crowdEvent) => crowdEvent.Seconds > 0f && crowdEvent.Seconds < ShortEvent;
 
         // A single clip or a list of them.
         private static void SetClips(SerializedProperty property, List<AudioClip> clips, bool replaces)

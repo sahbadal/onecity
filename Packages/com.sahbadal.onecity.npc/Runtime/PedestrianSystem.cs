@@ -208,7 +208,7 @@ namespace OneCity.Npc
             for (int i = 0; i < obstacles.Count; i++)
             {
                 if (obstacles[i].AttractsAttention)
-                    _audio.WalkPlayer(obstacles[i], ViewerPosition, Time.deltaTime);
+                    _audio.WalkPlayer(obstacles[i], Time.deltaTime);
             }
             _audio.Update(_simulation, ViewerPosition, _simulation.Hour, Time.time, Time.deltaTime);
         }

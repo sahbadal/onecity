@@ -11,6 +11,7 @@ namespace OneCity.Npc.Editor
         [SerializeField] private RuntimeAnimatorController _ownController;
         [SerializeField] private float _hour = 12f;
         [SerializeField] private DefaultAsset _soundFolder;
+        [SerializeField] private bool _makesEqual = true;
 
         private const string OwnControllerHelp =
             "Your controller is used as it is. It gets a float 'Speed' in metres per second, and if it has them: a float 'Offset' from 0 to 1, "
@@ -429,6 +430,7 @@ namespace OneCity.Npc.Editor
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
                 _soundFolder = (DefaultAsset)EditorGUILayout.ObjectField("Folder", _soundFolder, typeof(DefaultAsset), false);
+                _makesEqual = EditorGUILayout.Toggle(new GUIContent("Make them equally loud", "Uses levelled copies. Your files are not changed."), _makesEqual);
                 string path = _soundFolder != null ? AssetDatabase.GetAssetPath(_soundFolder) : "";
                 using (new EditorGUI.DisabledScope(!AssetDatabase.IsValidFolder(path)))
                 {
@@ -459,7 +461,7 @@ namespace OneCity.Npc.Editor
         {
             if (settings.Sounds == null)
                 CitySetup.AddSimpleSounds();
-            _message = CrowdSoundMaker.UseFolder(path, settings.Sounds, CitySetup.FindCrowdEvents());
+            _message = CrowdSoundMaker.UseFolder(path, settings.Sounds, CitySetup.FindCrowdEvents(), _makesEqual);
         }
 
         private void DrawDevices()

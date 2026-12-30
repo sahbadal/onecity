@@ -43,7 +43,7 @@
 - New activities: eating in a café, getting coffee or takeaway, drinking or using the phone on a bench, and jogging. 'Complete my city' adds them to cities that were set up before.
 - People are solid: they keep apart from each other, and the player cannot walk through them.
 - People notice when the player runs into them, runs past too close or stands in their way. They stagger, look and complain, and get angrier each time. `Bumped` tells your game.
-- Sound: footsteps, voices, the murmur of the crowd, the city by day and night, and a sound for each event. The Setup window makes simple ones at once and uses your own recordings by their file names.
+- Sound: footsteps, voices, the murmur of the crowd, the city by day and night, and a sound for each event. The Setup window makes simple ones at once and uses your own recordings by their file names, all equally loud.
 - The crowd follows the player: wherever the player is, people are around, and they come and go out of sight.
 
 ### Changed

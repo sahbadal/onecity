@@ -350,6 +350,8 @@ namespace OneCity.Npc.Editor
                 AddSimpleSounds();
                 report.Add("the city can be heard");
             }
+            if (settings.Sounds != null && CrowdSoundMaker.RemoveSimpleVoices(settings.Sounds))
+                report.Add("the calculated voices are gone");
             AssetDatabase.SaveAssets();
             return report.Count == 0 ? "Newest activities: already there." : $"Newest activities: {string.Join(", ", report)}.";
         }
@@ -415,7 +417,7 @@ namespace OneCity.Npc.Editor
             var data = new SerializedObject(settings);
             data.FindProperty("_sounds").objectReferenceValue = sounds;
             data.ApplyModifiedProperties();
-            return "Sound: added simple footsteps, voices, crowd, city and event sounds. Replace them with your own on the Sound page.";
+            return "Sound: added simple footsteps, crowd, city and event sounds. Replace them with your own on the Sound page.";
         }
 
         /// <summary>The kinds of event that are used in this scene.</summary>

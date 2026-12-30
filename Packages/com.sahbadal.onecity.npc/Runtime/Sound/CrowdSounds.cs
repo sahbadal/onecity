@@ -26,7 +26,12 @@ namespace OneCity.Npc
         [SerializeField] private AudioClip[] _steps = new AudioClip[0];
         [Tooltip("Empty = the same as for walking.")]
         [SerializeField] private AudioClip[] _runSteps = new AudioClip[0];
+        [Tooltip("Of the player.")]
         [SerializeField, Range(0f, 1f)] private float _stepVolume = 0.35f;
+        [Tooltip("Of the people nearby. Lower than the player's, or it becomes one big clatter.")]
+        [SerializeField, Range(0f, 1f)] private float _crowdStepVolume = 0.16f;
+        [Tooltip("Only so many of the nearest people can be heard walking.")]
+        [SerializeField, Range(0, 8)] private int _crowdSteps = 3;
         [Tooltip("Off: your game plays the footsteps of the player itself.")]
         [SerializeField] private bool _playerSteps = true;
 
@@ -53,6 +58,8 @@ namespace OneCity.Npc
         public IReadOnlyList<AudioClip> Steps => _steps;
         public IReadOnlyList<AudioClip> RunSteps => _runSteps.Length > 0 ? _runSteps : _steps;
         public float StepVolume => _stepVolume;
+        public float CrowdStepVolume => _crowdStepVolume;
+        public int CrowdSteps => _crowdSteps;
         public bool PlayerSteps => _playerSteps;
         public List<Voice> Voices => _voices;
         public float VoiceVolume => _voiceVolume;
