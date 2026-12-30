@@ -31,6 +31,7 @@ namespace OneCity.Npc
         private const int ThoughtsPerStep = 8;
         private const float SlowTraffic = 1.45f;
         private const float MaxCommuteHours = 6f;
+        private const int MaxStrollAttempts = 4;
         private const int MaxNodeAttempts = 100;
         private const float StayNearShare = 0.7f;
 
@@ -324,6 +325,9 @@ namespace OneCity.Npc
         /// <summary>Adds a person part of the way along a path that starts at the node.</summary>
         public bool TryAddAlongPath(int node, Resident resident = null) => TryAdd(node, (float)_random.NextDouble(), resident);
 
+        /// <summary>Adds a person at a certain point of a path, on the way to its second node.</summary>
+        internal bool TryAddAt(CrowdAround.Spot spot, Resident resident) => TryAdd(spot.From, spot.Fraction, resident, spot.To);
+
         /// <summary>Adds a worker who is already at work.</summary>
         public bool TryAddAtWork(Resident resident)
         {
@@ -417,7 +421,7 @@ namespace OneCity.Npc
             }
         }
 
-        private bool TryAdd(int node, float fraction, Resident resident)
+        private bool TryAdd(int node, float fraction, Resident resident, int towards = -1)
         {
             int degree = _graph.Degree(node);
             if (degree == 0)
@@ -428,7 +432,7 @@ namespace OneCity.Npc
 
             ref Pedestrian person = ref _people[Count];
             List<int> route = person.Route ?? new List<int>(16);
-            int to = _graph.GetNeighbour(node, _random.Next(degree));
+            int to = towards >= 0 ? towards : _graph.GetNeighbour(node, _random.Next(degree));
             Vector3 a = _graph.GetPosition(node);
             Vector3 b = _graph.GetPosition(to);
             Vector3 direction = Flat(b - a).normalized;
@@ -955,6 +959,19 @@ namespace OneCity.Npc
                 : TryPickPlace(ref person, node) ? _places[person.Place].Node
                 : PickDestination(node);
             _graph.TryFindRoute(node, goal, person.Route);
+            if (!person.IsLeaving && person.Place < 0 && !IsGoingForEvent(person))
+                AvoidTurningBack(ref person, node, goal);
+        }
+
+        // Someone who only strolls does not suddenly turn round.
+        private void AvoidTurningBack(ref Pedestrian person, int node, int goal)
+        {
+            int cameFrom = person.To == node ? person.From : person.To;
+            for (int attempt = 0; attempt < MaxStrollAttempts && goal != node && _graph.Degree(node) > 1
+                 && person.Route.Count > 1 && person.Route[1] == cameFrom; attempt++)
+            {
+                _graph.TryFindRoute(node, PickDestination(node), person.Route);
+            }
         }
 
         private bool TryGoToWork(ref Pedestrian person)

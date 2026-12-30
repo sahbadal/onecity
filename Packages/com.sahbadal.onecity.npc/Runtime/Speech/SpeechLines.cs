@@ -111,7 +111,7 @@ namespace OneCity.Npc
             return result;
         }
 
-        private static bool Fits(string when, HashSet<string> facts, out int exactness)
+        internal static bool Fits(string when, HashSet<string> facts, out int exactness)
         {
             exactness = 0;
             if (string.IsNullOrWhiteSpace(when))

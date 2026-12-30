@@ -28,6 +28,7 @@ namespace OneCity.Npc.Editor
         public bool AddEvents = true;
         public bool MarkPlayer = true;
         public bool AddSpeech = true;
+        public bool AddSound = true;
     }
 
     /// <summary>Everything the Setup window does, also for use from your own editor scripts. Whatever the scene already has is kept.</summary>
@@ -83,6 +84,8 @@ namespace OneCity.Npc.Editor
                     report.Add(MarkPlayer());
                 if (options.AddSpeech)
                     report.Add(AddSpeech(folder));
+                if (options.AddSound && GetSettings(pedestrians).Sounds == null)
+                    report.Add(AddSimpleSounds());
                 return report;
             }
             finally
@@ -342,6 +345,11 @@ namespace OneCity.Npc.Editor
                 report.Add("people also eat in cafés, get coffee and jog");
             if (settings.Speech != null && StarterSpeech.AddNewLines(settings.Speech) > 0)
                 report.Add("they have more to say");
+            if (settings.Sounds == null && !CrowdSoundMaker.HasSimpleSounds(folder))
+            {
+                AddSimpleSounds();
+                report.Add("the city can be heard");
+            }
             AssetDatabase.SaveAssets();
             return report.Count == 0 ? "Newest activities: already there." : $"Newest activities: {string.Join(", ", report)}.";
         }
@@ -395,6 +403,31 @@ namespace OneCity.Npc.Editor
             Selection.activeGameObject = shop;
             EditorSceneManager.MarkAllScenesDirty();
             return $"Added '{shop.name}'. It is an example: put a Place Inside on your own shops to open them in the same way.";
+        }
+
+        /// <summary>Footsteps, voices, the crowd, the city, rain and the like, until you have your own recordings.</summary>
+        public static string AddSimpleSounds()
+        {
+            PedestrianSettings settings = GetSettings(Pedestrians);
+            if (settings == null)
+                return "Sound: set up the city first.";
+            CrowdSounds sounds = CrowdSoundMaker.MakeSimpleSounds(GetFolderOf(settings), settings.Sounds, FindCrowdEvents());
+            var data = new SerializedObject(settings);
+            data.FindProperty("_sounds").objectReferenceValue = sounds;
+            data.ApplyModifiedProperties();
+            return "Sound: added simple footsteps, voices, crowd, city and event sounds. Replace them with your own on the Sound page.";
+        }
+
+        /// <summary>The kinds of event that are used in this scene.</summary>
+        internal static List<CrowdEvent> FindCrowdEvents()
+        {
+            var events = new List<CrowdEvent>();
+            foreach (CityEvent cityEvent in FindEvents())
+            {
+                if (cityEvent.Event != null && !events.Contains(cityEvent.Event))
+                    events.Add(cityEvent.Event);
+            }
+            return events;
         }
 
         /// <summary>Gives people something to say, and lets the player talk with them.</summary>

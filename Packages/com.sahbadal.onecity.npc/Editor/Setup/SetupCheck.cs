@@ -255,6 +255,8 @@ namespace OneCity.Npc.Editor
                 Add(findings, MessageType.Warning, "No camera has the tag MainCamera, so people are drawn around the Pedestrian System and not around the player. "
                     + "Set the tag, or choose the Viewer in the Pedestrian System.", pedestrians);
             }
+            if (Object.FindFirstObjectByType<AudioListener>() == null)
+                Add(findings, MessageType.Warning, "Nothing can be heard, because there is no Audio Listener. Add one to the camera of the player.", Camera.main);
             if (Object.FindFirstObjectByType<CrowdObstacle>() == null)
                 Add(findings, MessageType.Info, "People do not notice the player.", null, "Fix", () => CitySetup.MarkPlayer());
         }

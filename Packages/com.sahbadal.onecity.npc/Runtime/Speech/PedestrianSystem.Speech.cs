@@ -24,6 +24,8 @@ namespace OneCity.Npc
         private float _nextRemark;
         private string _lastRemark;
         private string _lastBump;
+        private string _spokenTopic = "";
+        private string[] _spokenFacts = new string[0];
 
         /// <summary>Raised for everything that someone says, for example to play a voice.</summary>
         public event System.Action<PedestrianBody, Resident, string> Said;
@@ -134,11 +136,13 @@ namespace OneCity.Npc
             if (index < 0 || Speech == null)
                 return null;
             _simulation.CollectFacts(index, _facts);
+            _spokenFacts = alsoTrue;
             foreach (string fact in alsoTrue)
                 _facts.Add(fact);
             string line = Speech.Pick(topic, _facts, _speechRandom, last);
             if (line == null)
                 return null;
+            _spokenTopic = topic;
 
             Resident person = _simulation[index].Resident;
             _values.Clear();
@@ -214,6 +218,11 @@ namespace OneCity.Npc
                 return 0f;
             float seconds = Mathf.Clamp(1.4f + text.Length * 0.06f, 2f, 8f);
             ShowBubble(_bodies[index], text, seconds + 0.6f);
+            _simulation.CollectFacts(index, _facts);
+            foreach (string fact in _spokenFacts)
+                _facts.Add(fact);
+            _audio.Say(_bodies[index], _simulation[index].Resident, _spokenTopic, _facts, seconds, Time.time);
+            _spokenTopic = "";
             Said?.Invoke(_bodies[index], _simulation[index].Resident, text);
             return seconds;
         }

@@ -8,6 +8,7 @@ namespace OneCity.Npc
         private readonly List<GameObject> _characters = new List<GameObject>();
         private readonly List<Stack<PedestrianBody>> _free = new List<Stack<PedestrianBody>>();
         private readonly Transform _parent;
+        private readonly int[] _made;
 
         public PedestrianBodyPool(PedestrianSettings settings, Transform parent)
         {
@@ -32,11 +33,30 @@ namespace OneCity.Npc
 
             for (int i = 0; i < Mathf.Max(1, _characters.Count); i++)
                 _free.Add(new Stack<PedestrianBody>());
+            _made = new int[_free.Count];
         }
 
         /// <summary>The first so many characters are for everybody.</summary>
         public int CommonCount { get; }
         public IReadOnlyList<GameObject> Characters => _characters;
+
+        public bool HasFree(int index) => _free[index].Count > 0;
+
+        /// <summary>Makes one body for later, so that nobody has to be made while the player looks. Does nothing once there are enough.</summary>
+        public void PrepareOne(int maxVisible)
+        {
+            const float reserve = 0.5f;
+            int wanted = Mathf.CeilToInt(maxVisible * reserve / _free.Count);
+            for (int i = 0; i < _free.Count; i++)
+            {
+                if (_made[i] >= wanted)
+                    continue;
+                PedestrianBody body = Create(i);
+                body.gameObject.SetActive(false);
+                _free[i].Push(body);
+                return;
+            }
+        }
 
         public PedestrianBody Get(int index)
         {
@@ -46,7 +66,12 @@ namespace OneCity.Npc
                 reused.gameObject.SetActive(true);
                 return reused;
             }
+            return Create(index);
+        }
 
+        private PedestrianBody Create(int index)
+        {
+            _made[index]++;
             GameObject created = _characters.Count > 0 ? Object.Instantiate(_characters[index], _parent) : CreateCapsule();
             if (!created.TryGetComponent(out PedestrianBody body))
                 body = created.AddComponent<PedestrianBody>();

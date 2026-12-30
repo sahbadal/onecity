@@ -55,6 +55,7 @@ namespace OneCity.Npc
         private int _shownReactions;
 
         internal PlayerAttention Attention;
+        internal float Walked;
 
         private CapsuleCollider _solid;
         private bool _hasOwnCollider;

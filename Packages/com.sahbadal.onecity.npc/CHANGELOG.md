@@ -43,9 +43,12 @@
 - New activities: eating in a café, getting coffee or takeaway, drinking or using the phone on a bench, and jogging. 'Complete my city' adds them to cities that were set up before.
 - People are solid: they keep apart from each other, and the player cannot walk through them.
 - People notice when the player runs into them, runs past too close or stands in their way. They stagger, look and complain, and get angrier each time. `Bumped` tells your game.
+- Sound: footsteps, voices, the murmur of the crowd, the city by day and night, and a sound for each event. The Setup window makes simple ones at once and uses your own recordings by their file names.
+- The crowd follows the player: wherever the player is, people are around, and they come and go out of sight.
 
 ### Changed
 
 - The crowd spreads more evenly. People mostly walk to places not too far away, and corners made of many short paths no longer attract them.
+- Smoother in a busy street: people brake later, do not turn round suddenly, new characters are prepared in advance, and legs at a middle distance move more often.
 - People see everybody ahead of them, guess where they will be and drift early to the freest line, so they rarely stop for groups and lamp posts.
 - Cities start with fewer people. The four crowd levels are closer to a real street.

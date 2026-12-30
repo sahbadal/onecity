@@ -71,6 +71,14 @@ namespace OneCity.Npc
         [Tooltip("Off: people who react do not stop for a chat.")]
         [SerializeField] private bool _allowsTalking;
 
+        [Header("Sound")]
+        [Tooltip("Of the event itself, for example rain, a bang or music. What people shout is set in the responses and in the Crowd Sounds.")]
+        [SerializeField] private AudioClip _sound;
+        [Tooltip("On: until the event is over, as for rain. Off: once, as for a bang.")]
+        [SerializeField] private bool _soundLoops;
+        [SerializeField, Range(0f, 1f)] private float _soundVolume = 0.8f;
+
+        [Header("What people do")]
         [SerializeField] private List<Response> _responses = new List<Response>();
 
         public float Radius => _radius;
@@ -81,6 +89,9 @@ namespace OneCity.Npc
         public float Crowd => _crowd;
         public int ExtraPeople => _extraPeople;
         public bool AllowsTalking => _allowsTalking;
+        public AudioClip Sound => _sound;
+        public bool SoundLoops => _soundLoops;
+        public float SoundVolume => _soundVolume;
         public List<Response> Responses => _responses;
     }
 }

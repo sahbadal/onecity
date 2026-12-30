@@ -13,6 +13,8 @@ namespace OneCity.Npc
         private const float MaxPlaceDistance = 8f;
         private const float DetailInterval = 0.2f;
         private const float MinArrivalDistance = 15f;
+        private const float JumpDistance = 30f;
+        private const int NewBodiesPerFrame = 2;
 
         [SerializeField] private PathNetwork _network;
         [SerializeField] private PedestrianSettings _settings;
@@ -34,6 +36,7 @@ namespace OneCity.Npc
         private readonly Dictionary<CityEvent, RunningEvent> _sceneEvents = new Dictionary<CityEvent, RunningEvent>();
         private readonly List<RunningEvent> _ownEvents = new List<RunningEvent>();
         private CrowdVoices _voices;
+        private CrowdAudio _audio;
         private readonly Plane[] _viewPlanes = new Plane[6];
 
         private readonly List<Place> _places = new List<Place>();
@@ -49,6 +52,12 @@ namespace OneCity.Npc
         private float _changeBudget;
         private float _nextDetailUpdate;
         private bool _fillNow;
+        private CrowdAround _around;
+        private System.Func<Vector3, bool> _isHidden;
+        private Vector3 _lastViewer;
+        private bool _hasStarted;
+        private int _wantedNear;
+        private int _near;
 
         /// <summary>Raised when someone greets the player. A dialogue system can start from here.</summary>
         public event System.Action<PedestrianBody, Resident> PlayerGreeted;
@@ -130,6 +139,8 @@ namespace OneCity.Npc
             for (int i = 0; i < _roster.WorkerCount; i++)
                 _simulation.AddStaff(_roster[i]);
             _shouldWork = _simulation.ShouldWork;
+            _around = new CrowdAround(_graph, new System.Random(seed + 1));
+            _isHidden = IsHidden;
 
             _world.Clock.TimeJumped += OnTimeJumped;
             _world.Clock.HourChanged += OnHourChanged;
@@ -137,6 +148,7 @@ namespace OneCity.Npc
             CityEvent.WasStarted += OnEventStarted;
             CityEvent.WasStopped += OnEventStopped;
             _voices = new CrowdVoices(transform);
+            _audio = new CrowdAudio(_settings.Sounds, transform, size);
             foreach (CityEvent running in CityEvent.Running)
                 OnEventStarted(running);
             _fillNow = true;
@@ -190,7 +202,15 @@ namespace OneCity.Npc
                     _bodies[i].SetSolid(FindNearest(_simulation[i].Position, obstacles, PeopleSize * 0.7f) != null);
                 GameObject prop = _simulation.GetProp(i, out bool usesProp);
                 _bodies[i].Show(_simulation[i], animation, isSitting, isGreeting, prop, usesProp);
+                if (!_simulation[i].IsInside)
+                    _audio.Walk(_simulation[i].Position, _simulation[i].Speed, ref _bodies[i].Walked, ViewerPosition, Time.deltaTime);
             }
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                if (obstacles[i].AttractsAttention)
+                    _audio.WalkPlayer(obstacles[i], ViewerPosition, Time.deltaTime);
+            }
+            _audio.Update(_simulation, ViewerPosition, _simulation.Hour, Time.time, Time.deltaTime);
         }
 
         private string FindProblem()
@@ -250,12 +270,16 @@ namespace OneCity.Npc
             if (Time.time < _nextDetailUpdate)
                 return;
             _nextDetailUpdate = Time.time + DetailInterval;
+            _pool.PrepareOne(Drawing.MaxVisible);
 
             CrowdDrawing drawing = Drawing;
             _picker.Pick(_simulation, ViewerPosition, drawing, _guard.Share, _details);
 
             DrawnCount = 0;
             FullDetailCount = 0;
+            // Making a new body takes long. A few per frame are not noticed, twenty at once are.
+            int newBodies = _hasStarted ? NewBodiesPerFrame : int.MaxValue;
+            _hasStarted = true;
             // Bodies are given back first, so that others can take them.
             for (int i = 0; i < _bodies.Count; i++)
             {
@@ -268,15 +292,30 @@ namespace OneCity.Npc
                     continue;
                 if (_bodies[i] == null)
                 {
+                    if (!_pool.HasFree(_simulation[i].Resident.Character) && newBodies-- <= 0)
+                    {
+                        // The rest in the next frame.
+                        _details[i] = Detail.Hidden;
+                        _nextDetailUpdate = 0f;
+                        continue;
+                    }
                     _bodies[i] = _pool.Get(_simulation[i].Resident.Character);
                     _bodies[i].BecomePerson(_simulation[i].Resident, _settings);
                     _bodies[i].HasNewReaction(_simulation[i], true);
                 }
-                _bodies[i].SetDetail(_details[i], drawing.FarAnimationRate);
+                _bodies[i].SetDetail(_details[i], GetAnimationRate(drawing, _simulation[i].Position));
                 DrawnCount++;
                 if (_details[i] == Detail.Full)
                     FullDetailCount++;
             }
+        }
+
+        // Legs that move only now and then are not seen far away, but look jerky close by.
+        private float GetAnimationRate(CrowdDrawing drawing, Vector3 position)
+        {
+            const float best = 3f;
+            float distance = Mathf.Max(1f, Vector3.Distance(position, ViewerPosition));
+            return drawing.FarAnimationRate * Mathf.Clamp(drawing.FullDetailDistance * 2f / distance, 1f, best);
         }
 
         private Vector3 ViewerPosition => _activeViewer != null ? _activeViewer.transform.position : transform.position;
@@ -377,6 +416,7 @@ namespace OneCity.Npc
             RunningEvent started = _simulation.StartEvent(source, position, seconds < 0f ? source.Seconds : seconds);
             if (started == null)
                 return;
+            _audio.StartEvent(started);
             _ownEvents.Add(started);
             ApplyZones();
         }
@@ -398,7 +438,10 @@ namespace OneCity.Npc
         {
             RunningEvent running = _simulation.StartEvent(started.Event, started.transform.position, 0f);
             if (running != null)
+            {
                 _sceneEvents[started] = running;
+                _audio.StartEvent(running);
+            }
             ApplyZones();
         }
 
@@ -473,6 +516,7 @@ namespace OneCity.Npc
         {
             int target = Mathf.Min(Mathf.RoundToInt(_world.TargetPopulation * _simulation.EventCrowd) + _simulation.ExtraPeople, _settings.MaxPedestrians);
             RemoveThoseWhoLeft();
+            LookAround(target - _simulation.ExtraPeople);
 
             if (_fillNow)
             {
@@ -501,6 +545,65 @@ namespace OneCity.Npc
                         free += AddFriends(Count - 1);
                 }
             }
+            FollowPlayer();
+        }
+
+        private void LookAround(int population)
+        {
+            Vector3 viewer = ViewerPosition;
+            _around.SetCentre(viewer, _settings.NearDistance);
+            _wantedNear = _around.GetWanted(population, _settings.NearPlayer, _settings.NearSpacing);
+            _near = _around.CountNear(_simulation);
+            bool hasJumped = Vector3.Distance(viewer, _lastViewer) > JumpDistance;
+            _lastViewer = viewer;
+            // After a teleport the new place must not be empty at first.
+            if (hasJumped && !_fillNow)
+                FillAroundPlayer();
+        }
+
+        private void FillAroundPlayer()
+        {
+            for (int tries = _wantedNear * 2; _near < _wantedNear && tries > 0; tries--)
+            {
+                if (_simulation.Count > _wantedNear)
+                {
+                    int spare = _around.FindSpare(_simulation, false, _isHidden);
+                    if (spare >= 0)
+                        Remove(spare);
+                }
+                if (AddNearPlayer(null))
+                    _near += 1 + AddFriends(Count - 1);
+            }
+        }
+
+        // One comes here for one who goes somewhere else, so the city as a whole stays as full as it was.
+        private void FollowPlayer()
+        {
+            bool tooMany = _around.IsTooMany(_near, _wantedNear);
+            for (; _changeBudget >= 1f && (tooMany || _near < _wantedNear); _changeBudget -= 1f)
+            {
+                int spare = _around.FindSpare(_simulation, tooMany, _isHidden);
+                if (spare < 0)
+                    return;
+                Remove(spare);
+                if (tooMany)
+                {
+                    _changeBudget -= 1f;
+                    return;
+                }
+                if (!AddNearPlayer(_isHidden))
+                    return;
+                _near++;
+            }
+        }
+
+        private bool AddNearPlayer(System.Func<Vector3, bool> isHidden)
+        {
+            Resident resident = Count < _settings.MaxPedestrians + _roster.WorkerCount ? _roster.PickFree(_world.Clock.Hour, _shouldWork) : null;
+            if (resident == null || !_around.TryFindSpot(isHidden, out CrowdAround.Spot spot) || !_simulation.TryAddAt(spot, resident))
+                return false;
+            AddEntry();
+            return true;
         }
 
         private void RemoveThoseWhoLeft()
@@ -525,7 +628,9 @@ namespace OneCity.Npc
                     AddEntry();
             }
 
-            int free = 0;
+            _near = 0;
+            FillAroundPlayer();
+            int free = CountFree();
             for (int tries = target * 4; free < target && tries > 0; tries--)
             {
                 Resident resident = _roster.PickFree(_world.Clock.Hour, _shouldWork);
@@ -596,6 +701,15 @@ namespace OneCity.Npc
 
         private bool AddFromHome(Resident resident)
         {
+            // Where the player is it must not be empty, so people come from the next corner instead of from home.
+            if (_near < _wantedNear && !_simulation.ShouldWork(resident) && _simulation.FindEventWithoutGuests() == null
+                && _around.TryFindSpot(_isHidden, out CrowdAround.Spot spot) && _simulation.TryAddAt(spot, resident))
+            {
+                AddEntry();
+                _near++;
+                return true;
+            }
+
             RunningEvent visited = _simulation.ShouldWork(resident) ? null : _simulation.FindEventWithoutGuests();
             int node = visited != null ? FindArrival(visited.Position) : resident.Home;
             for (int attempt = 0; node < 0 && attempt < SpawnAttempts; attempt++)
@@ -666,7 +780,22 @@ namespace OneCity.Npc
 
             // Larger than a person, because each VR eye sees a little past the camera's own view.
             var bounds = new Bounds(position + Vector3.up, new Vector3(3f, 3f, 3f));
-            return distance > CloseToViewer && !GeometryUtility.TestPlanesAABB(_viewPlanes, bounds);
+            if (distance <= CloseToViewer)
+                return false;
+            return !GeometryUtility.TestPlanesAABB(_viewPlanes, bounds) || IsBehindBuilding(position, distance);
         }
+
+        // Two lines, one past each shoulder, so that a lamp post does not count. Needs colliders on the buildings; without them this is never true.
+        private bool IsBehindBuilding(Vector3 position, float distance)
+        {
+            Vector3 eyes = _activeViewer.transform.position;
+            Vector3 aside = Vector3.Cross(Vector3.up, position - eyes).normalized * (0.7f * PeopleSize);
+            Vector3 chest = position + Vector3.up * (1.3f * PeopleSize);
+            return IsBlocked(eyes, chest + aside) && IsBlocked(eyes, chest - aside);
+        }
+
+        private static bool IsBlocked(Vector3 eyes, Vector3 target) =>
+            Physics.Linecast(eyes, target, out RaycastHit hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            && hit.distance > CloseToViewer && hit.collider.GetComponentInParent<PedestrianBody>() == null;
     }
 }

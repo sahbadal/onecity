@@ -10,6 +10,7 @@ namespace OneCity.Npc.Editor
         [SerializeField] private DefaultAsset _characterFolder;
         [SerializeField] private RuntimeAnimatorController _ownController;
         [SerializeField] private float _hour = 12f;
+        [SerializeField] private DefaultAsset _soundFolder;
 
         private const string OwnControllerHelp =
             "Your controller is used as it is. It gets a float 'Speed' in metres per second, and if it has them: a float 'Offset' from 0 to 1, "
@@ -43,6 +44,8 @@ namespace OneCity.Npc.Editor
                     CitySetup.SetCrowd(people);
                 DrawFields(profile, "_activityByHour");
             }
+            EditorGUILayout.LabelField("Around the player", EditorStyles.boldLabel);
+            DrawFields(settings, "_nearPlayer", "_nearDistance", "_nearSpacing");
             DrawFields(settings, "_maxPedestrians", "_changesPerSecond", "_hiddenDistance");
 
             EditorGUILayout.Space();
@@ -412,6 +415,51 @@ namespace OneCity.Npc.Editor
                 + "places, needs, activities and kinds of people, and: Morning, Afternoon, Evening, Night, Man, Woman, Walking, Sitting, Working, Waiting, Talking, Scared, Crossing, "
                 + "With Friend, Going To Work, Going Home, Has Job, Doing, On The Way, Fine.\n\n"
                 + "For answers from an AI, give PedestrianSystem.Voice your own INpcVoice. It receives the question together with a description of the person and the moment.", MessageType.None);
+        }
+
+        private void DrawSound()
+        {
+            PedestrianSettings settings = CitySetup.GetSettings(CitySetup.Pedestrians);
+            if (NeedsSetup(settings))
+                return;
+
+            EditorGUILayout.HelpBox("Put your own recordings in one folder and choose it here. The file names tell what they are for:\n"
+                + "footstep, footstep run - crowd - city day, night - rain, explosion, festival, or the name of your own event - man talk, woman talk - "
+                + "man hello, woman scream, angry, sorry, bye.\nSeveral files for the same thing are played in turn. The simple sounds are only there so that the city is not silent.", MessageType.Info);
+            using (new EditorGUI.DisabledScope(Application.isPlaying))
+            {
+                _soundFolder = (DefaultAsset)EditorGUILayout.ObjectField("Folder", _soundFolder, typeof(DefaultAsset), false);
+                string path = _soundFolder != null ? AssetDatabase.GetAssetPath(_soundFolder) : "";
+                using (new EditorGUI.DisabledScope(!AssetDatabase.IsValidFolder(path)))
+                {
+                    if (GUILayout.Button("Use the sounds in this folder", GUILayout.Height(28f)))
+                        _next = () => UseSounds(settings, path);
+                }
+                if (GUILayout.Button(settings.Sounds == null ? "Make simple sounds" : "Make simple sounds for what is still silent"))
+                    _next = () => _message = CitySetup.AddSimpleSounds();
+            }
+            if (_message != null)
+                EditorGUILayout.HelpBox(_message, MessageType.Info);
+            DrawFields(settings, "_sounds");
+            if (settings.Sounds != null)
+                DrawAllFields(settings.Sounds);
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Events", EditorStyles.boldLabel);
+            foreach (CrowdEvent crowdEvent in CitySetup.FindCrowdEvents())
+            {
+                if (!DrawFoldout(crowdEvent, crowdEvent.name))
+                    continue;
+                using (new EditorGUI.IndentLevelScope())
+                    DrawFields(crowdEvent, "_sound", "_soundLoops", "_soundVolume");
+            }
+        }
+
+        private void UseSounds(PedestrianSettings settings, string path)
+        {
+            if (settings.Sounds == null)
+                CitySetup.AddSimpleSounds();
+            _message = CrowdSoundMaker.UseFolder(path, settings.Sounds, CitySetup.FindCrowdEvents());
         }
 
         private void DrawDevices()

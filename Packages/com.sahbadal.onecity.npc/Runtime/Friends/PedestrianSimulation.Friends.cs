@@ -202,9 +202,21 @@ namespace OneCity.Npc
                 next = leader.Route[leader.RouteIndex + 1];
             else if (leader.To != node && _graph.AreConnected(node, leader.To) && _graph.TryFindRoute(node, leader.To, _friendRoute) && _friendRoute.Count > 1)
                 next = _friendRoute[1];
+            // The friend has stopped on the path that ends here.
+            else if (leader.To == node && leader.Activity != PedestrianActivity.Walking)
+                next = leader.From;
             // Otherwise the friend is still coming to this corner and it is not clear yet where to go.
             if (next < 0 || next == node)
+            {
+                // Nobody walks on past the end of the footpath meanwhile.
+                Vector3 end = _graph.GetPosition(node);
+                bool isPast = Vector3.Dot(Flat(person.Position - end), Flat(end - _graph.GetPosition(person.From))) > 0f;
+                if (!isPast || Flat(person.Position - end).sqrMagnitude < BodySize * BodySize)
+                    return;
+                (person.From, person.To) = (person.To, person.From);
+                KeepLateral(ref person);
                 return;
+            }
             person.From = node;
             person.To = next;
             KeepLateral(ref person);

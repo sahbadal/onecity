@@ -70,6 +70,10 @@ namespace OneCity.Npc
         [Tooltip("Shows the words above their heads. Off: use the event PedestrianSystem.Said to show or play them yourself.")]
         [SerializeField] private bool _showsSpeech = true;
 
+        [Header("Sound")]
+        [Tooltip("Footsteps, voices, the crowd and the city. Empty = silent.")]
+        [SerializeField] private CrowdSounds _sounds;
+
         [Header("Talking")]
         [Tooltip("How readily people stop for a chat when they meet. 0 = never.")]
         [SerializeField, Range(0f, 1f)] private float _talkativeness = 0.5f;
@@ -94,6 +98,14 @@ namespace OneCity.Npc
 
         [Tooltip("Beyond this distance people may appear or disappear even in view.")]
         [SerializeField, Min(1f)] private float _hiddenDistance = 60f;
+
+        [Header("Around the player")]
+        [Tooltip("How many of the people are kept around the player, wherever that is. 0 = they are spread over the whole city.")]
+        [SerializeField, Range(0f, 1f)] private float _nearPlayer = 0.7f;
+        [Tooltip("What counts as around the player, in metres. A little more than the Hidden Distance works best.")]
+        [SerializeField, Min(20f)] private float _nearDistance = 85f;
+        [Tooltip("Metres of footpath per person around the player, so that a small street does not get too full.")]
+        [SerializeField, Min(2f)] private float _nearSpacing = 11f;
 
         [Header("Drawing")]
         [Tooltip("Used on PC.")]
@@ -125,11 +137,15 @@ namespace OneCity.Npc
         public string WomenCharacters => _womenCharacters;
         public SpeechLines Speech => _speech;
         public bool ShowsSpeech => _showsSpeech;
+        public CrowdSounds Sounds => _sounds;
         public List<NpcMind> Minds => _minds;
         public float VisitChance => _visitChance;
         public List<PlaceType> PlaceTypes => _placeTypes;
         public float ChangesPerSecond => _changesPerSecond;
         public float HiddenDistance => _hiddenDistance;
+        public float NearPlayer => _nearPlayer;
+        public float NearDistance => _nearDistance;
+        public float NearSpacing => _nearSpacing;
 
         public CrowdDrawing GetDrawing(CrowdPlatform platform)
         {

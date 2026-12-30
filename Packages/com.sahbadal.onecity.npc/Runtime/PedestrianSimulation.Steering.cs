@@ -18,6 +18,8 @@ namespace OneCity.Npc
         private const float WantWalkingSide = 0.25f;
         private const float WantFreeLine = 1f;
         private const float SlowDownDistance = 1.5f;
+        private const float BrakeDistance = 0.7f;
+        private const float CarefulPace = 0.8f;
 
         private readonly Blocker[] _blockers = new Blocker[MaxBlockers];
         private int _blockerCount;
@@ -220,7 +222,9 @@ namespace OneCity.Npc
                 float limit = Mathf.Max(0f, blocker.Speed) + gap * SlowDownDistance;
                 // Brushing past with a shoulder needs only a little care.
                 float share = Mathf.Clamp01(overlap / blocker.Touch * 2f);
-                safe = Mathf.Min(safe, Mathf.Lerp(Mathf.Max(limit, pace * 0.75f), limit, share));
+                // Farther away there is still time to find a way past, so nobody brakes for it yet.
+                float near = blocker.IsThing ? 1f : Mathf.Clamp01(1.6f - gap / (BrakeDistance * BodySize));
+                safe = Mathf.Min(safe, Mathf.Lerp(Mathf.Max(limit, pace * CarefulPace), limit, share * near));
             }
             return safe;
         }
