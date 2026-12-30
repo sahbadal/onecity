@@ -1,9 +1,18 @@
 {
   "name": "com.sahbadal.onecity.core",
   "displayName": "OneCity Core",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "unity": "6000.3",
-  "description": "Shared base for the OneCity packages (NPCs, vehicles, birds).",
+  "description": "City clock, population and footpaths for the OneCity packages.",
+  "license": "MIT",
+  "documentationUrl": "https://github.com/sahbadal/onecity#guide",
+  "changelogUrl": "https://github.com/sahbadal/onecity/blob/main/Packages/com.sahbadal.onecity.core/CHANGELOG.md",
+  "licensesUrl": "https://github.com/sahbadal/onecity/blob/main/LICENSE.md",
+  "keywords": [
+    "city",
+    "footpath",
+    "time"
+  ],
   "author": {
     "name": "Badal",
     "url": "https://github.com/sahbadal"

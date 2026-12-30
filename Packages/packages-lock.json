@@ -11,7 +11,11 @@
       "depth": 0,
       "source": "embedded",
       "dependencies": {
-        "com.sahbadal.onecity.core": "0.1.0"
+        "com.sahbadal.onecity.core": "1.0.0",
+        "com.unity.modules.animation": "1.0.0",
+        "com.unity.modules.audio": "1.0.0",
+        "com.unity.modules.particlesystem": "1.0.0",
+        "com.unity.modules.physics": "1.0.0"
       }
     },
     "com.unity.ai.navigation": {
