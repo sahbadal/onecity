@@ -22,6 +22,7 @@ No NavMesh, no waypoints to place by hand and no code needed to start. Everythin
 | **Sound** | Footsteps, crowd, city by day and night. Drop in your own recordings; the file names tell what they are for. |
 | **A crowd that follows the player** | Life is where the player is. Everybody else goes on unseen and costs almost nothing. |
 | **Your characters** | Put Mixamo files in a folder and press a button, or use finished prefabs with your own Animator Controller. |
+| **Everything can be your own** | City, characters, animations, sounds, words, activities and events. [How it works](docs/use-your-own.md) |
 
 ![People on a street corner in a low poly city](docs/images/street.png)
 
@@ -60,6 +61,7 @@ Your city itself is not changed. **Take OneCity out of this scene**, on the same
 |---|---|
 | [Getting started](docs/getting-started.md) | Setting up a city, the footpaths, the size of the crowd, the clock |
 | [Characters](docs/characters.md) | Mixamo, your own prefabs, your own Animator Controller, kinds of people |
+| [Use your own content](docs/use-your-own.md) | Your own city, characters, animations, sounds and words, and how to arrange the folders |
 | [Places and shops](docs/places-and-shops.md) | Benches, shops, jobs, and shops that people can walk around in |
 | [Events](docs/events.md) | Rain, danger and festivals, from the editor or from code |
 | [The player, talking and AI](docs/player-and-talking.md) | Making people react to your player, conversations, connecting an AI |
